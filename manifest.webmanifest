@@ -1,0 +1,8 @@
+{
+  "name": "BusinessOS",
+  "short_name": "BusinessOS",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff"
+}
