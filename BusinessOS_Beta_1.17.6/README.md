@@ -16,7 +16,7 @@ Cloud snapshots require both the existing `businessos_cloud_backups` table and t
 ## Database migrations
 Apply these migrations in order:
 1. `supabase/migrations/20261223010000_add_team_messages.sql`
-2. `supabase/migrations/20261225020000_businessos_storage_backups.sql`
+2. `supabase/migrations/20261226000211_businessos_storage_backups.sql`
 
 The migrations use the existing BusinessOS membership helpers. This release's migrations have been applied to the Business OS Supabase project.
 
