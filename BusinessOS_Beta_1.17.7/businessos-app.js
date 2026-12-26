@@ -604,8 +604,44 @@ function businessOSAIStats(){
  const dueSoon=open.filter(record=>record._aiDue&&record._aiDue>=today&&record._aiDue<=weekEnd);
  return {records:withDue,surveys,open,completed,overdue,dueSoon,today,weekEnd};
 }
+function businessOSChartCategories(records){
+ const kindNames={task:'Tasks',customer:'Customers',appointment:'Appointments',legal:'Legal'};
+ const counts=new Map();
+ (Array.isArray(records)?records:[]).forEach(record=>{
+  const data=record?.data||{};
+  const raw=data.category||data.area||data.phase||data.stage||data.taskType||data.recordType||record.kind||'Other';
+  const label=String(raw).trim().replace(/[_-]+/g,' ').replace(/\s+/g,' ');
+  const name=kindNames[String(raw).toLowerCase()]||label||'Other';
+  counts.set(name,(counts.get(name)||0)+1);
+ });
+ return [...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
+function businessOSAIChartWords(question){
+ const records=Array.isArray(state.records)?state.records:[];
+ if(!records.length)return 'There are no records in the current business page to explain yet. Add records to the chart and I can describe their shares in words.';
+ const q=String(question||'').toLocaleLowerCase();
+ const half=/first half|earlier half|beginning half/.test(q);
+ const later=/second half|later half/.test(q);
+ let source=records,basis='current records';
+ if(half||later){
+  const dated=records.filter(record=>record.created_at&&Number.isFinite(Date.parse(record.created_at))).slice().sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+  if(dated.length<2)return 'I can explain the chart shares, but I cannot split the startup into halves because these records do not have enough recorded creation dates.';
+  source=half?dated.slice(0,Math.ceil(dated.length/2)):dated.slice(Math.floor(dated.length/2));
+  basis=half?'the earlier half of dated records, ordered by creation date':'the later half of dated records, ordered by creation date';
+ }
+ const ranked=businessOSChartCategories(source);
+ const total=source.length;
+ const major=ranked.filter(([,n])=>n/total>=0.05);
+ const minor=ranked.filter(([,n])=>n/total<0.05);
+ const parts=major.map(([name,n])=>name.toLocaleLowerCase()+' ('+((n/total)*100).toFixed(2)+'%)');
+ const minorCount=minor.reduce((sum,[,n])=>sum+n,0);
+ if(minorCount)parts.push('a mixture of smaller categories ('+((minorCount/total)*100).toFixed(2)+'%)');
+ const joined=parts.length===1?parts[0]:parts.length===2?parts[0]+' and '+parts[1]:parts.slice(0,-1).join(', ')+', and '+parts.at(-1);
+ return 'In '+basis+', '+source.length+' charted record(s) were split across '+joined+'. These percentages describe the category mix of saved records; they do not measure time spent unless the records themselves track time.';
+}
 function businessOSAIReply(question){
  const q=String(question||'').toLocaleLowerCase();
+ if(/chart|graph|visual|first half|second half/.test(q))return businessOSAIChartWords(question);
  const stats=businessOSAIStats();
  const recordTitle=record=>String(record?.data?.recordTitle||record?.data?.title||record?.data?.name||record?.data?.customerName||record?.data?.projectName||record?.data?.taskName||'Untitled item');
  const formatDate=record=>record?String(record.data?.dueDate||record.data?.date||''):'';
@@ -652,7 +688,7 @@ function renderAIAdvisor(){
  <div class="notice"><strong>How this advisor works</strong><br>It summarizes your records with built-in business rules. It does not send prompts or workspace data to an AI provider, and it is not a general-purpose language model.</div>
  <div class="grid" style="margin-top:14px">${stat('Records',stats.records.length,'In this business page')}${stat('Open items',stats.open.length,'Not marked complete')}${stat('Overdue',stats.overdue.length,'Open items past date')}${stat('Due soon',stats.dueSoon.length,'Within seven days')}</div>
  <div class="card" style="margin-top:16px"><h3 style="margin-top:0">Ask your advisor</h3><p class="tiny muted">Try a question or choose a prompt. Answers are based only on the current business page.</p>
- <div class="row-actions" style="margin-bottom:12px"><button type="button" class="button" data-ai-prompt="Summarize my workspace">Workspace summary</button><button type="button" class="button" data-ai-prompt="What needs attention?">Needs attention</button><button type="button" class="button" data-ai-prompt="What should I do next?">Next step</button><button type="button" class="button" data-ai-prompt="Summarize my revenue and expenses">Money stats</button></div>
+ <div class="row-actions" style="margin-bottom:12px"><button type="button" class="button" data-ai-prompt="Summarize my workspace">Workspace summary</button><button type="button" class="button" data-ai-prompt="Explain my graphs in words">Explain my graphs</button><button type="button" class="button" data-ai-prompt="What needs attention?">Needs attention</button><button type="button" class="button" data-ai-prompt="What should I do next?">Next step</button><button type="button" class="button" data-ai-prompt="Summarize my revenue and expenses">Money stats</button></div>
  <div id="ai-advisor-chat" class="list" aria-live="polite">${conversation.length?conversation.map(message=>`<div class="list-item"><strong>${message.role==='user'?'You':'Advisor'}</strong><p style="white-space:pre-wrap;margin:5px 0 0">${escapeHtml(message.text)}</p></div>`).join(''):`<div class="list-item"><strong>Advisor</strong><p style="margin:5px 0 0">${escapeHtml(businessOSAIReply('summarize my workspace'))}</p></div>`}</div>
  <form id="ai-advisor-form" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px"><label for="ai-advisor-prompt" style="flex:1;min-width:220px">Your question<input id="ai-advisor-prompt" maxlength="300" autocomplete="off" placeholder="What should I focus on this week?" required></label><button class="button primary" type="submit">Ask</button></form></div>
  <p class="tiny muted" style="margin-top:12px">Tips are simple rules based on recorded information, not predictions. Check the underlying records before making a business or financial decision. This chat stays in memory and clears when you switch business pages or sign out.</p>`;
@@ -844,7 +880,7 @@ async function renderAnalytics(){
  if(!state.surveys.length){responseCount=0;responseNote='No surveys created';}
  else{try{const {data,error}=await state.supabase.from('survey_responses').select('id').in('survey_id',state.surveys.map(s=>s.id));if(error)throw error;responseCount=data?.length||0;responseNote='Visible to workspace members';}catch(err){console.warn('Survey analytics unavailable:',err);}}
  state.surveyResponseCount=responseCount;
- const byKind=['task','customer','appointment','legal'].map(k=>({k,n:count(k)})),max=Math.max(1,...byKind.map(x=>x.n));
+ const byKind=businessOSChartCategories(state.records).map(([k,n])=>({k,n})),max=Math.max(1,...byKind.map(x=>x.n));
  $('page-content').innerHTML=`<div class="page-heading"><div><h2>Business analytics</h2><p class="muted tiny">Counts from the selected business page. Offline data is stored in this browser only.</p></div><button class="button" id="analytics-export">Export CSV</button></div><div class="grid">${stat('Total records',state.records.length,'Across all record types')}${stat('Open surveys',state.surveys.filter(s=>normalizeStatus(s.status)==='open').length,'Accepting responses')}${stat('Survey responses',responseCount,responseNote)}${stat('Completed tasks',state.records.filter(r=>r.kind==='task'&&normalizeStatus(r.data.status)==='completed').length,'Task status')}</div><div class="card" style="margin-top:16px"><h3 class="section-title" style="margin-top:0">Records by category</h3><div class="chart-bars">${byKind.map(x=>`<div class="bar-row"><span>${x.k}</span><div class="bar-track"><div class="bar-fill" style="width:${x.n/max*100}%"></div></div><b>${x.n}</b></div>`).join('')}</div></div>`;
  $('analytics-export').onclick=()=>downloadCsv('businessos-analytics.csv',[['Category','Count'],...byKind.map(x=>[x.k,x.n])]);
 }
