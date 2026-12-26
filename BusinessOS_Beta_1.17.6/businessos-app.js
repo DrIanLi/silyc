@@ -5,6 +5,7 @@ const ACCOUNT_AGREEMENT_VERSION = '2026-12-24-v2';
 const BUSINESSOS_CONFIG = window.BUSINESSOS_CONFIG || {};
 const SUPABASE_URL = String(BUSINESSOS_CONFIG.supabaseUrl || 'https://YOUR-PROJECT.supabase.co').trim();
 const SUPABASE_ANON_KEY = String(BUSINESSOS_CONFIG.supabasePublishableKey || 'YOUR_SUPABASE_ANON_OR_PUBLISHABLE_KEY').trim();
+const BUSINESSOS_BACKUP_BUCKET = 'businessos-files';
 
 const $ = (id) => document.getElementById(id);
 const state = { supabase:null, user:null, membership:null, organization:null, businesses:[], business:null, page:'Overview', toolTab:'operations', records:[], surveys:[], memberships:[], teamMessages:[], teamMessagesError:null, teamMessagesLoading:false, editing:null, questions:[], mode:'offline' };
@@ -1025,8 +1026,26 @@ async function buildWorkspaceBackup(){
 async function createCloudSnapshot(){
  if(state.mode!=='online'||!canAdmin())throw new Error('Only an online Owner or Administrator can save cloud snapshots.');
  const button=$('cloud-backup-create'),message=$('cloud-backup-message');if(button){button.disabled=true;button.textContent='Saving snapshot…'}if(message)message.textContent='';
- try{const backup=await buildWorkspaceBackup();const label=`Workspace backup · ${new Date().toLocaleString()}`;const {data,error}=await state.supabase.from('businessos_cloud_backups').insert({organization_id:state.organization.id,business_id:state.business.id,backup_label:label,backup_json:backup}).select('id').single();if(error)throw error;if(message)message.textContent='Cloud snapshot saved successfully.';toast('Cloud snapshot saved.');await loadCloudSnapshots();return data;}
- catch(err){if(message)message.textContent='Cloud snapshot could not be saved: '+(err.message||String(err));throw err;}
+ let uploadedPath=null;
+ try{
+  const backup=await buildWorkspaceBackup();
+  const label=`Workspace backup · ${new Date().toLocaleString()}`;
+  const fileName=`${new Date().toISOString().replace(/[:.]/g,'-')}-${crypto.randomUUID()}.json`;
+  uploadedPath=`${state.organization.id}/${state.business.id}/${fileName}`;
+  const file=new Blob([JSON.stringify(backup)],{type:'application/json'});
+  const {error:uploadError}=await state.supabase.storage.from(BUSINESSOS_BACKUP_BUCKET).upload(uploadedPath,file,{contentType:'application/json',upsert:false});
+  if(uploadError)throw uploadError;
+  try{
+   const {data,error}=await state.supabase.from('businessos_cloud_backups').insert({organization_id:state.organization.id,business_id:state.business.id,backup_label:label,backup_json:backup,storage_path:uploadedPath}).select('id').single();
+   if(error)throw error;
+   if(message)message.textContent='Cloud snapshot saved to private Supabase Storage.';
+   toast('Cloud snapshot saved.');await loadCloudSnapshots();return data;
+  }catch(error){
+   const {error:cleanupError}=await state.supabase.storage.from(BUSINESSOS_BACKUP_BUCKET).remove([uploadedPath]);
+   if(cleanupError)console.warn('The uploaded snapshot could not be cleaned up after its database entry failed:',cleanupError.message);
+   throw error;
+  }
+ }catch(err){if(message)message.textContent='Cloud snapshot could not be saved: '+(err.message||String(err));throw err;}
  finally{if(button){button.disabled=!(state.mode==='online'&&canAdmin());button.textContent='Save cloud snapshot'}}
 }
 async function loadCloudSnapshots(){
@@ -1041,8 +1060,18 @@ async function loadCloudSnapshots(){
 }
 async function downloadCloudSnapshot(id){
  if(state.mode!=='online'||!canAdmin())throw new Error('You do not have permission to download cloud snapshots.');
- const {data,error}=await state.supabase.from('businessos_cloud_backups').select('backup_label,backup_json,created_at').eq('id',id).eq('organization_id',state.organization.id).single();if(error)throw error;
- const safeDate=new Date(data.created_at).toISOString().replace(/[:.]/g,'-');downloadJson(`businessos-cloud-snapshot-${safeDate}.json`,data.backup_json);toast('Cloud snapshot downloaded.');
+ const {data,error}=await state.supabase.from('businessos_cloud_backups').select('business_id,backup_label,backup_json,storage_path,created_at').eq('id',id).eq('organization_id',state.organization.id).single();if(error)throw error;
+ const safeDate=new Date(data.created_at).toISOString().replace(/[:.]/g,'-');
+ let backup=data.backup_json;
+ if(data.storage_path){
+  const expectedPrefix=`${state.organization.id}/${data.business_id}/`;
+  if(!data.storage_path.startsWith(expectedPrefix))throw new Error('This snapshot file is outside the active workspace path.');
+  const {data:file,error:downloadError}=await state.supabase.storage.from(BUSINESSOS_BACKUP_BUCKET).download(data.storage_path);
+  if(downloadError)throw downloadError;
+  try{backup=JSON.parse(await file.text())}catch{throw new Error('The stored snapshot file is not valid JSON.')}
+  if(!backup||backup.format!=='BusinessOS cloud snapshot'||backup.version!==1)throw new Error('The stored file is not a supported BusinessOS cloud snapshot.');
+ }
+ downloadJson(`businessos-cloud-snapshot-${safeDate}.json`,backup);toast('Cloud snapshot downloaded.');
 }
 async function restoreOfflineBackup(){
  const file=$('offline-backup-file').files[0];if(!file)return toast('Choose a BusinessOS offline backup file first.');
