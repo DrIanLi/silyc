@@ -17,7 +17,7 @@
 ## Supabase setup
 Apply these migrations in order to the intended Supabase project:
 1. `supabase/migrations/20261223010000_add_team_messages.sql`
-2. `supabase/migrations/20261225020000_businessos_storage_backups.sql`
+2. `supabase/migrations/20261226000211_businessos_storage_backups.sql`
 
 The Storage migration creates or hardens the private `businessos-files` bucket, adds the optional `storage_path` metadata field, and adds RLS policies limited to workspace Owners and Administrators. App code does not apply migrations automatically.
 
