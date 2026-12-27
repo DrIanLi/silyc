@@ -1,29 +1,25 @@
-# BusinessOS Beta 1.17.6
+# BusinessOS Beta 1.17.7
 
-This directory contains the complete static frontend release and the Team Messages and Storage migration sources.
+This directory contains the complete static BusinessOS frontend release.
 
 ## Website
-The root serves BusinessOS 1.17.6. Main Account signup checks the entered birth date in the browser and submits only the 18+ age band. See BusinessOS_Beta_1.17.6/ for the original release and migration sources.
+The root serves BusinessOS 1.17.7. Main Account signup checks the entered birth date in the browser and submits only the 18+ age band.
 
-## Team Messages
-Team Messages provides one shared conversation channel for members of the active workspace. It supports reading the latest 100 messages, sending messages up to 4,000 characters, manual refresh, and a 15-second foreground refresh. Draft text is retained when incoming messages require a redraw.
+## BusinessOS AI Advisor
+The AI Advisor runs in the browser over the currently loaded business page. It summarizes record counts, open and overdue work, upcoming due dates, survey status, and recorded income and expenses. It uses built-in rules and templates; it is not a general-purpose language model. It does not call a paid AI provider or send prompts/workspace data to an AI service.
 
-## Cloud snapshots and Storage
-New cloud snapshots are uploaded as JSON to the private `businessos-files` bucket at `organization_id/business_id/filename.json`. Workspace Owners and Administrators can access files for businesses in their organization. Older snapshots stored in the database remain downloadable.
+The advisor gives statistics and practical next-step prompts from recorded data. It can explain the Analytics category chart as plain language with percentage shares, grouping categories under 5% as smaller categories. Requests for the first or second half use record creation dates and explain when there is not enough date data. It does not predict outcomes or provide financial advice. Chat history stays in memory and clears when the user switches business pages or signs out.
 
-Cloud snapshots require both the existing `businessos_cloud_backups` table and the private Storage bucket policies. The app uses the authenticated Supabase client; no service-role or secret key belongs in browser code.
+## Supabase
+BusinessOS cloud snapshots use the private `businessos-files` bucket. Object access is scoped to the organization and business path and limited to authenticated Owners and Administrators. Existing database-only snapshots remain downloadable.
 
-## Database migrations
-Apply these migrations in order:
+The migrations in this folder are:
 1. `supabase/migrations/20261223010000_add_team_messages.sql`
 2. `supabase/migrations/20261226000211_businessos_storage_backups.sql`
 
-The migrations use the existing BusinessOS membership helpers. This release's migrations have been applied to the Business OS Supabase project.
+The Business OS project already has both migrations applied. The app never contains a service-role key or secret key.
 
-## Supabase configuration
-`businessos-config.js` contains only the project's URL and browser publishable key. Never put a service-role key, secret key, database password, or email-provider secret in browser code.
+## Validation
+The bucket, snapshot metadata column, and Storage RLS policies were verified in Supabase. A signed-in browser upload/download and browser end-to-end run have not been performed for this release. See `RELEASE_VALIDATION.md`.
 
-## Validation and limitations
-The Storage migration and bucket configuration have been applied. A signed-in browser upload/download through the app has not been exercised. Review `TEAM_MESSAGES_TEST_REPORT.md` before enabling Team Messages for real teams.
-
-Do not store passwords, payment information, patient records, confidential legal case information, or other sensitive client data in Team Messages or cloud snapshots.
+Do not put passwords, payment credentials, patient records, or confidential case details in BusinessOS.

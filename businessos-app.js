@@ -1,6 +1,6 @@
 // Public Supabase settings are loaded from businessos-config.js. Never put secret keys here.
 // Never place a service-role or secret key in this file.
-const BUSINESSOS_VERSION = '1.17.6';
+const BUSINESSOS_VERSION = '1.17.7';
 const ACCOUNT_AGREEMENT_VERSION = '2026-12-24-v3';
 const BUSINESSOS_CONFIG = window.BUSINESSOS_CONFIG || {};
 const SUPABASE_URL = String(BUSINESSOS_CONFIG.supabaseUrl || 'https://YOUR-PROJECT.supabase.co').trim();
@@ -370,9 +370,9 @@ $('auth-form').addEventListener('submit',async e=>{
  finally{authFormSubmitting=false;submitButton.disabled=signup?!$('contract-accept').checked:false;}
 });
 $('setup-form').addEventListener('submit',async e=>{e.preventDefault();setMessage('setup-message','Creating workspace…');try{const {data,error}=await state.supabase.rpc('create_businessos_workspace',{p_org_name:$('setup-company').value.trim(),p_business_name:$('setup-business').value.trim(),p_display_name:state.user.user_metadata?.display_name||'Owner',p_industry:'other'});if(error)throw error;if(state.mode==='online'&&data?.business_id){const {error:profileError}=await state.supabase.from('businesses').update({job_type:$('setup-job').value}).eq('id',data.business_id);if(profileError)throw profileError;}await loadWorkspace()}catch(err){setMessage('setup-message',err.message)}});
-$('signout-button').addEventListener('click',async()=>{const {error}=await state.supabase.auth.signOut();if(error){toast(error.message||'Sign-out could not be completed.');return}state.user=null;state.membership=null;state.memberships=[];state.organization=null;state.businesses=[];state.business=null;state.records=[];state.surveys=[];state.teamMessages=[];state.teamMessagesError=null;state.teamMessagesLoading=false;offlineStore.sessionUserId=null;persistOfflineStore();showView('auth-view');setAuthMode(false)});
+$('signout-button').addEventListener('click',async()=>{const {error}=await state.supabase.auth.signOut();if(error){toast(error.message||'Sign-out could not be completed.');return}state.user=null;state.membership=null;state.memberships=[];state.organization=null;state.businesses=[];state.business=null;state.records=[];state.surveys=[];state.teamMessages=[];state.teamMessagesError=null;state.teamMessagesLoading=false;state.aiConversation=[];offlineStore.sessionUserId=null;persistOfflineStore();showView('auth-view');setAuthMode(false)});
 $('refresh-button').addEventListener('click',()=>loadPageData().then(renderPage).catch(showError));
-$('business-picker').addEventListener('change',()=>{const selected=state.businesses.find(b=>b.id===$('business-picker').value);if(!selected){$('business-picker').value=state.business?.id||'';toast('Choose a business from the available list.');return}state.business=selected;state.records=[];state.surveys=[];$('page-content').innerHTML='<div class="notice">Loading this business…</div>';loadPageData().then(renderPage).catch(err=>{renderPage();showError(err)})});
+$('business-picker').addEventListener('change',()=>{const selected=state.businesses.find(b=>b.id===$('business-picker').value);if(!selected){$('business-picker').value=state.business?.id||'';toast('Choose a business from the available list.');return}state.business=selected;state.records=[];state.surveys=[];state.aiConversation=[];$('page-content').innerHTML='<div class="notice">Loading this business…</div>';loadPageData().then(renderPage).catch(err=>{renderPage();showError(err)})});
  $('main-nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(!b)return;state.page=b.dataset.page;document.querySelector('.nav-more')?.toggleAttribute('open',!!b.closest('.nav-more'));if(state.page==='Strategy Lab')state.toolTab='strategy';else if(state.page==='Business Tools'&&state.toolTab==='strategy')state.toolTab='operations';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));loadPageData().then(renderPage).catch(showError)});
 $('dialog-close').onclick=$('dialog-cancel').onclick=()=> $('record-dialog').close();
 $('record-form').addEventListener('submit',saveDialog);
@@ -508,6 +508,115 @@ function renderHiringSimulator(){
  }
 }
 
+function businessOSAIStats(){
+ const records=Array.isArray(state.records)?state.records:[];
+ const surveys=Array.isArray(state.surveys)?state.surveys:[];
+ const today=new Date();today.setHours(0,0,0,0);
+ const weekEnd=new Date(today);weekEnd.setDate(weekEnd.getDate()+7);
+ const withDue=records.map(record=>{
+  const raw=record?.data?.dueDate||record?.data?.date||'';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(raw)))return {...record,_aiDue:null};
+  const due=new Date(`${raw}T00:00:00`);
+  return {...record,_aiDue:Number.isNaN(due.getTime())?null:due};
+ });
+ const open=withDue.filter(record=>isOpenStatus(record?.data?.status));
+ const completed=withDue.length-open.length;
+ const overdue=open.filter(record=>record._aiDue&&record._aiDue<today);
+ const dueSoon=open.filter(record=>record._aiDue&&record._aiDue>=today&&record._aiDue<=weekEnd);
+ return {records:withDue,surveys,open,completed,overdue,dueSoon,today,weekEnd};
+}
+function businessOSChartCategories(records){
+ const kindNames={task:'Tasks',customer:'Customers',appointment:'Appointments',legal:'Legal'};
+ const counts=new Map();
+ (Array.isArray(records)?records:[]).forEach(record=>{
+  const data=record?.data||{};
+  const raw=data.category||data.area||data.phase||data.stage||data.taskType||data.recordType||record.kind||'Other';
+  const label=String(raw).trim().replace(/[_-]+/g,' ').replace(/\s+/g,' ');
+  const name=kindNames[String(raw).toLowerCase()]||label||'Other';
+  counts.set(name,(counts.get(name)||0)+1);
+ });
+ return [...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+}
+function businessOSAIChartWords(question){
+ const records=Array.isArray(state.records)?state.records:[];
+ if(!records.length)return 'There are no records in the current business page to explain yet. Add records to the chart and I can describe their shares in words.';
+ const q=String(question||'').toLocaleLowerCase();
+ const half=/first half|earlier half|beginning half/.test(q);
+ const later=/second half|later half/.test(q);
+ let source=records,basis='current records';
+ if(half||later){
+  const dated=records.filter(record=>record.created_at&&Number.isFinite(Date.parse(record.created_at))).slice().sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at));
+  if(dated.length<2)return 'I can explain the chart shares, but I cannot split the startup into halves because these records do not have enough recorded creation dates.';
+  source=half?dated.slice(0,Math.ceil(dated.length/2)):dated.slice(Math.floor(dated.length/2));
+  basis=half?'the earlier half of dated records, ordered by creation date':'the later half of dated records, ordered by creation date';
+ }
+ const ranked=businessOSChartCategories(source);
+ const total=source.length;
+ const major=ranked.filter(([,n])=>n/total>=0.05);
+ const minor=ranked.filter(([,n])=>n/total<0.05);
+ const parts=major.map(([name,n])=>name.toLocaleLowerCase()+' ('+((n/total)*100).toFixed(2)+'%)');
+ const minorCount=minor.reduce((sum,[,n])=>sum+n,0);
+ if(minorCount)parts.push('a mixture of smaller categories ('+((minorCount/total)*100).toFixed(2)+'%)');
+ const joined=parts.length===1?parts[0]:parts.length===2?parts[0]+' and '+parts[1]:parts.slice(0,-1).join(', ')+', and '+parts.at(-1);
+ return 'In '+basis+', '+source.length+' charted record(s) were split across '+joined+'. These percentages describe the category mix of saved records; they do not measure time spent unless the records themselves track time.';
+}
+function businessOSAIReply(question){
+ const q=String(question||'').toLocaleLowerCase();
+ if(/chart|graph|visual|first half|second half/.test(q))return businessOSAIChartWords(question);
+ const stats=businessOSAIStats();
+ const recordTitle=record=>String(record?.data?.recordTitle||record?.data?.title||record?.data?.name||record?.data?.customerName||record?.data?.projectName||record?.data?.taskName||'Untitled item');
+ const formatDate=record=>record?String(record.data?.dueDate||record.data?.date||''):'';
+ const sortedOpen=stats.open.slice().sort((a,b)=>{
+  const ad=a._aiDue?.getTime()??Number.MAX_SAFE_INTEGER,bd=b._aiDue?.getTime()??Number.MAX_SAFE_INTEGER;
+  return ad-bd||String(a.updated_at||a.created_at||'').localeCompare(String(b.updated_at||b.created_at||''));
+ });
+ if(/survey|feedback|response/.test(q)){
+  if(!stats.surveys.length)return 'There are no surveys in the current business page yet. If feedback would help you decide what to do next, create a short survey with one clear question.';
+  const openSurveys=stats.surveys.filter(survey=>normalizeStatus(survey.status)==='open').length;
+  const draftSurveys=stats.surveys.filter(survey=>normalizeStatus(survey.status)==='draft').length;
+  return `This business page has ${stats.surveys.length} survey(s): ${openSurveys} open and ${draftSurveys} draft. Review responses for the open surveys, then close any survey that has reached its deadline.`;
+ }
+ if(/revenue|income|expense|profit|money|sales|financial/.test(q)){
+  const totals=moneyTotals();
+  if(!totals.rows.length)return 'I do not see financial transactions in this business page yet. Add income and expense entries before asking me to summarize money results.';
+  return `Recorded cleared income is ${moneyFmt(totals.income)}, cleared expenses are ${moneyFmt(totals.expenses)}, and the recorded net is ${moneyFmt(totals.net)}. There are ${totals.rows.filter(row=>normalizeStatus(row.data.status)==='pending').length} pending transaction(s). These are sums of entered records, not a forecast or financial advice.`;
+ }
+ if(/overdue|due|deadline|urgent|attention|risk|late|today/.test(q)){
+  const urgent=stats.overdue.length?stats.overdue:stats.dueSoon;
+  if(urgent.length){
+   const list=urgent.slice(0,3).map(record=>`${recordTitle(record)}${formatDate(record)?` (due ${formatDate(record)})`:''}`).join('; ');
+   return stats.overdue.length?`I found ${stats.overdue.length} open item(s) past their due date. Start by checking: ${list}. Confirm each date and assign an owner before changing its status.`:`I found ${stats.dueSoon.length} open item(s) due within seven days. First check: ${list}. Confirm who owns the next action.`;
+  }
+  return 'I do not see an overdue or next-seven-days due date on open records. Check that important tasks have due dates and owners so this view stays useful.';
+ }
+ if(/complete|progress|status|finished|done/.test(q)){
+  return `This business page has ${stats.records.length} record(s): ${stats.completed} marked complete or closed and ${stats.open.length} still open. ${stats.open.length?'Start with the open item that has the nearest due date.':'There are no open items to follow up right now.'}`;
+ }
+ if(/next|tip|recommend|priorit|what should|action|plan/.test(q)){
+  if(stats.overdue.length){const item=stats.overdue[0];return `A useful next step is to review “${recordTitle(item)}” (due ${formatDate(item)||'date not recorded'}), confirm the owner, and decide whether to complete it or update the due date.`;}
+  if(sortedOpen[0]){const item=sortedOpen[0];return `A useful next step is to review “${recordTitle(item)}”${formatDate(item)?` (due ${formatDate(item)})`:''}, confirm its owner, and add one measurable action with a date.`;}
+  if(!stats.records.length)return 'Start by adding one real work item with an owner, a clear next action, and a target date. Then I can summarize progress and due dates.';
+  return 'All recorded items are marked complete or closed. Choose the next goal, then add one small measurable step with an owner and due date.';
+ }
+ const overdue=stats.overdue.length;
+ const soon=stats.dueSoon.length;
+ return `For ${state.business?.name||'this business page'}: ${stats.records.length} record(s), ${stats.open.length} open, ${stats.completed} complete/closed, ${overdue} overdue, and ${soon} due within seven days. ${stats.surveys.length} survey(s) are configured. Ask about overdue items, progress, surveys, or recorded income and expenses for a focused answer.`;
+}
+function renderAIAdvisor(){
+ const stats=businessOSAIStats();
+ const conversation=Array.isArray(state.aiConversation)?state.aiConversation:[];
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>BusinessOS AI Advisor</h2><p class="muted tiny">A private, local advisor for the workspace data already loaded in this browser.</p></div><span class="pill">No AI API fee</span></div>
+ <div class="notice"><strong>How this advisor works</strong><br>It summarizes your records with built-in business rules. It does not send prompts or workspace data to an AI provider, and it is not a general-purpose language model.</div>
+ <div class="grid" style="margin-top:14px">${stat('Records',stats.records.length,'In this business page')}${stat('Open items',stats.open.length,'Not marked complete')}${stat('Overdue',stats.overdue.length,'Open items past date')}${stat('Due soon',stats.dueSoon.length,'Within seven days')}</div>
+ <div class="card" style="margin-top:16px"><h3 style="margin-top:0">Ask your advisor</h3><p class="tiny muted">Try a question or choose a prompt. Answers are based only on the current business page.</p>
+ <div class="row-actions" style="margin-bottom:12px"><button type="button" class="button" data-ai-prompt="Summarize my workspace">Workspace summary</button><button type="button" class="button" data-ai-prompt="Explain my graphs in words">Explain my graphs</button><button type="button" class="button" data-ai-prompt="What needs attention?">Needs attention</button><button type="button" class="button" data-ai-prompt="What should I do next?">Next step</button><button type="button" class="button" data-ai-prompt="Summarize my revenue and expenses">Money stats</button></div>
+ <div id="ai-advisor-chat" class="list" aria-live="polite">${conversation.length?conversation.map(message=>`<div class="list-item"><strong>${message.role==='user'?'You':'Advisor'}</strong><p style="white-space:pre-wrap;margin:5px 0 0">${escapeHtml(message.text)}</p></div>`).join(''):`<div class="list-item"><strong>Advisor</strong><p style="margin:5px 0 0">${escapeHtml(businessOSAIReply('summarize my workspace'))}</p></div>`}</div>
+ <form id="ai-advisor-form" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px"><label for="ai-advisor-prompt" style="flex:1;min-width:220px">Your question<input id="ai-advisor-prompt" maxlength="300" autocomplete="off" placeholder="What should I focus on this week?" required></label><button class="button primary" type="submit">Ask</button></form></div>
+ <p class="tiny muted" style="margin-top:12px">Tips are simple rules based on recorded information, not predictions. Check the underlying records before making a business or financial decision. This chat stays in memory and clears when you switch business pages or sign out.</p>`;
+ $('ai-advisor-form')?.addEventListener('submit',event=>{event.preventDefault();const input=$('ai-advisor-prompt'),question=input?.value.trim();if(!question)return;state.aiConversation=[...(state.aiConversation||[]),{role:'user',text:question},{role:'assistant',text:businessOSAIReply(question)}].slice(-24);renderAIAdvisor();$('ai-advisor-prompt')?.focus();});
+ $('page-content').querySelectorAll('[data-ai-prompt]').forEach(button=>button.addEventListener('click',()=>{const question=button.dataset.aiPrompt;state.aiConversation=[...(state.aiConversation||[]),{role:'user',text:question},{role:'assistant',text:businessOSAIReply(question)}].slice(-24);renderAIAdvisor();$('ai-advisor-prompt')?.focus();}));
+}
+
 function renderPage(){
   $('page-content').classList.toggle('editorial-page',state.page!=='Overview');
   const activeNav=document.querySelector(`#main-nav [data-page="${CSS.escape(state.page)}"]`);$('page-title').textContent=activeNav?.textContent?.trim()||state.page;$('page-eyebrow').textContent=state.business?.name?.toUpperCase()||'WORKSPACE';
@@ -519,6 +628,7 @@ function renderPage(){
   if(state.page==='Alerts & Reminders')return renderAlertsReminders();
   if(state.page==='Audit Log')return renderAuditLog();
   if(state.page==='Team Messages')return renderTeamMessages();
+  if(state.page==='AI Advisor')return renderAIAdvisor();
   if(jobProfile().type==='specialized')return renderSpecializedPage();
   const records=state.records, surveys=state.surveys;
   if(state.page==='Overview')return renderOverview();
@@ -691,7 +801,7 @@ async function renderAnalytics(){
  if(!state.surveys.length){responseCount=0;responseNote='No surveys created';}
  else{try{const {data,error}=await state.supabase.from('survey_responses').select('id').in('survey_id',state.surveys.map(s=>s.id));if(error)throw error;responseCount=data?.length||0;responseNote='Visible to workspace members';}catch(err){console.warn('Survey analytics unavailable:',err);}}
  state.surveyResponseCount=responseCount;
- const byKind=['task','customer','appointment','legal'].map(k=>({k,n:count(k)})),max=Math.max(1,...byKind.map(x=>x.n));
+ const byKind=businessOSChartCategories(state.records).map(([k,n])=>({k,n})),max=Math.max(1,...byKind.map(x=>x.n));
  $('page-content').innerHTML=`<div class="page-heading"><div><h2>Business analytics</h2><p class="muted tiny">Counts from the selected business page. Offline data is stored in this browser only.</p></div><button class="button" id="analytics-export">Export CSV</button></div><div class="grid">${stat('Total records',state.records.length,'Across all record types')}${stat('Open surveys',state.surveys.filter(s=>normalizeStatus(s.status)==='open').length,'Accepting responses')}${stat('Survey responses',responseCount,responseNote)}${stat('Completed tasks',state.records.filter(r=>r.kind==='task'&&normalizeStatus(r.data.status)==='completed').length,'Task status')}</div><div class="card" style="margin-top:16px"><h3 class="section-title" style="margin-top:0">Records by category</h3><div class="chart-bars">${byKind.map(x=>`<div class="bar-row"><span>${x.k}</span><div class="bar-track"><div class="bar-fill" style="width:${x.n/max*100}%"></div></div><b>${x.n}</b></div>`).join('')}</div></div>`;
  $('analytics-export').onclick=()=>downloadCsv('businessos-analytics.csv',[['Category','Count'],...byKind.map(x=>[x.k,x.n])]);
 }
