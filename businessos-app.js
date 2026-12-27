@@ -1532,3 +1532,16 @@ function businessToolInsight(key,rows){
  return '';
 }
 
+
+ // The example uses only the prices displayed on the landing page.
+ const examplePrice = document.getElementById('sale-price');
+ function showExampleSale(){
+   const price = examplePrice.valueAsNumber;
+   const balance = price - 180 - 65;
+   examplePrice.setAttribute('aria-valuetext', '$' + price);
+   document.getElementById('sale-amount').value = '$' + price;
+   document.getElementById('sale-balance').value = (balance < 0 ? '−$' : '$') + Math.abs(balance);
+ }
+ examplePrice.addEventListener('input', showExampleSale);
+ showExampleSale();
+
