@@ -1,14 +1,14 @@
 /* BusinessOS app-shell cache. Supabase data is never cached by this worker. */
-const CACHE_NAME = 'businessos-shell-beta-1-17-7';
+const CACHE_NAME = 'businessos-shell-beta-1-17-7-restored-1';
 const APP_SHELL = [
   './',
   './index.html',
-  './businessos-app.js',
+  './businessos-app.js?v=74c4175b25fc',
   './businessos-config.js',
   './manifest.webmanifest'
 ];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_SHELL.map(path => new Request(new URL(path, self.registration.scope), {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('businessos-shell-') && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
@@ -18,8 +18,10 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(fetch(request).then(response => {
-    if (response && response.ok && APP_SHELL.some(path => new URL(path, self.registration.scope).href === request.url)) {
+  const shell = APP_SHELL.some(path => new URL(path, self.registration.scope).href === request.url);
+  if (!shell && request.mode !== 'navigate') return;
+  event.respondWith(fetch(request, {cache: 'no-cache'}).then(response => {
+    if (response.ok && shell) {
       const copy = response.clone(); caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
     }
     return response;
