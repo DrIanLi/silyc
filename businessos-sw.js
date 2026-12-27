@@ -1,5 +1,5 @@
 /* BusinessOS app-shell cache. Supabase data is never cached by this worker. */
-const CACHE_NAME = 'businessos-shell-alpha-1-8-fix1';
+const CACHE_NAME = 'businessos-shell-beta-1-17-6';
 const APP_SHELL = [
   './',
   './index.html',
@@ -25,3 +25,4 @@ self.addEventListener('fetch', event => {
     return response;
   }).catch(() => caches.match(request).then(cached => cached || (request.mode === 'navigate' ? caches.match('./index.html') : Promise.reject(new Error('Offline resource unavailable'))))));
 });
+

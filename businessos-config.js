@@ -5,3 +5,4 @@ window.BUSINESSOS_CONFIG = Object.freeze({
   supabaseUrl: 'https://asntnmpcqhflkkofhotk.supabase.co',
   supabasePublishableKey: 'sb_publishable_Aika_zBZvoqM3eJHvRa-BA_Sc4k0zMO'
 });
+
