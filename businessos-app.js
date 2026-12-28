@@ -385,10 +385,6 @@ function applyJobProfile(){
  $('page-eyebrow').textContent=p.label.toUpperCase();
 }
 async function loadWorkspace(){
-  if(new URLSearchParams(location.search).get('billing')==='return'){
-   state.page='Plans & Fairness';
-   history.replaceState(null,'',location.pathname);
-  }
   showView('app-view');$('sync-state').textContent='Syncing…';
   const {data:members,error}=await state.supabase.from('memberships').select('id,organization_id,user_id,display_name,role,created_at').eq('user_id',state.user.id);
   if(error)throw error;
@@ -625,7 +621,7 @@ function renderPage(){
   $('page-content').classList.toggle('editorial-page',state.page!=='Overview');
   const activeNav=document.querySelector(`#main-nav [data-page="${CSS.escape(state.page)}"]`);$('page-title').textContent=activeNav?.textContent?.trim()||state.page;$('page-eyebrow').textContent=state.business?.name?.toUpperCase()||'WORKSPACE';
   if(state.page==='Hiring Simulator')return renderHiringSimulator();
-  if(state.page==='Plans & Fairness')return renderPlansFairness();
+  if(state.page==='Price comparison')return renderPriceComparison();
   if(state.page==='Strategy Lab'){state.toolTab='strategy';return renderBusinessTools()}
   if(state.page==='Reports & Intelligence')return renderReportsIntelligence();
   if(state.page==='Global Search')return renderGlobalSearch();
@@ -1136,113 +1132,37 @@ function bindGoto(){document.querySelectorAll('#page-content [data-goto]').forEa
 
 async function changeMemberRole(id){if(!canAdmin()||state.mode!=='online')return;const member=state.memberships.find(m=>m.id===id);if(!member)return;if(member.role==='Owner'&&role()!=='Owner')return toast('Only the Owner can change the Owner membership.');const next=prompt('New role: Administrator, Employee, or Viewer. Ownership transfer is managed separately.',member.role);if(next===null)return;if(!['Administrator','Employee','Viewer'].includes(next))return toast('Choose Administrator, Employee, or Viewer. Ownership transfer is not enabled yet.');try{const {data,error}=await state.supabase.functions.invoke('manage-inner-account',{body:{action:'change_role',membership_id:id,role:next}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Role update failed.');await loadPageData();renderTeam();toast('Role updated.')}catch(err){toast(err.message||'Role update failed. Deploy the secure manage-inner-account function first.')}}
 async function addExistingMember(){return toast('Use the secure email invitation form to add a person.');}
-function renderPlansFairness(){
- $('page-content').innerHTML=`
- <div class="plans-copy">
-  <h2>Plans &amp; Fairness</h2>
-  <div id="billing-panel">Checking your plan…</div>
-  <section>
-   <h3>Free <span>$0, always</span></h3>
-   <p>Choose from all ${WORKSPACE_TYPE_COUNT} workspace types. Manage projects and customers, assign tasks, track income and expenses, and see how much you earned.</p>
-   <p>Team messages, surveys, analytics, AI Advisor and data exports are included. Stay on Free as long as it works for you.</p>
-  </section>
-  <section>
-   <h3>Pro <span>$6.99 a month or $69.90 a year</span></h3>
-   <p>Compare two prices and see how many sales each would need to cover your unit costs.</p><div id="offers-Pro"></div>
-  </section>
-  <section>
-   <h3>Super <span>$16.99 a month or $169.90 a year</span></h3>
-   <p>Includes Pro and printable pricing reports with your business name.</p><div id="offers-Super"></div>
-  </section>
-  <section>
-   <h3>How billing works</h3>
-   <p>Prices are in US dollars. Annual plans cost ten monthly payments. One 30-day trial is available per eligible owner and organization. It ends without a charge. Paid plans renew until canceled.</p>
-   <p>You can cancel or return to Free and keep access to your records and exports. We won’t put existing free tools behind a paywall, show ads or interrupt your work with upgrade prompts.</p>
-  </section>
- </div>`;
- loadBilling(document.getElementById("billing-panel"));
-}
-async function loadBilling(panel){
- if(state.mode!=='online'){panel.textContent='Connect to a cloud account to manage plans.';return}
- const org=state.organization.id;
- const call=async(action,params={})=>{
-  if(state.organization?.id!==org||state.mode!=='online')throw Error('Reopen Plans to refresh this workspace.');
-  const {data,error}=await state.supabase.functions.invoke('businessos-billing',{body:{org,action,...params}});
-  if(error||!data)throw Error('Could not reach billing. Refresh or sign in again.');
-  if(data.message)throw Error(data.message);
-  return data;
+function renderPriceComparison(){
+ const fields=['Unit cost ($)','Price A ($)','Units at A','Price B ($)','Units at B'];
+ $('page-content').innerHTML=`<section class="price-comparison">
+ <h2>Compare selling prices</h2>
+ <p>Compare what’s left after unit costs, before fixed costs and taxes.</p>
+ <form id="price-options">
+ ${fields.map((label,i)=>`<label>${label}<input required type="number" min="0" max="${i===2||i===4?100000:1000000}" step="${i===2||i===4?1:0.01}" value="${[20,30,100,35,80][i]}"></label>`).join('')}
+ <button class="button primary" type="submit">Compare</button>
+ <output aria-live="polite"></output>
+ <label>Report heading<input maxlength="80" name="brand" value="${escapeHtml(state.business?.name||'My business')}"></label>
+ <button class="button" type="submit" name="printReport">Print or save PDF</button>
+ </form></section>`;
+ const form=$('price-options');
+ const output=form.querySelector('output');
+ form.oninput=()=>{output.textContent=''};
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const [cost,a,n,b,m]=Array.from(form.querySelectorAll('input[type=number]'),(el,i)=>
+   Math.round(el.valueAsNumber*(i===2||i===4?1:100)));
+  output.textContent='Option A · '+moneyFmt((a-cost)*n/100)+' / Option B · '+moneyFmt((b-cost)*m/100);
+  if(e.submitter?.name!=='printReport')return;
+  const report=document.createElement('article');
+  report.id='price-print';
+  for(const line of [form.elements.brand.value.trim()||'Pricing comparison',new Date().toLocaleDateString(),'Unit cost '+moneyFmt(cost/100),'A · '+n+' units at '+moneyFmt(a/100),'B · '+m+' units at '+moneyFmt(b/100),output.textContent,'Estimated contribution before fixed costs and taxes.']){
+   const part=document.createElement(report.children.length?'p':'h1');
+   part.textContent=line;
+   report.append(part);
+  }
+  document.body.append(report);
+  try{window.print()}finally{report.remove()}
  };
- const button=(action,label,plan='',interval='')=>`<button type="button" class="button" data-action="${action}" data-plan="${plan}" data-interval="${interval}">${label}</button>`;
- try{
-  const info=await call('status');
-  if(!panel.isConnected)return;
-  const end=info.trialEnd||info.cancelAt*1000;
-  panel.innerHTML='<strong>Current plan · '+escapeHtml(info.level)+'</strong>'+
-   (end?'<p>'+(info.trialEnd?'Trial ends ':'Cancellation takes effect ')+new Date(end).toLocaleDateString()+'</p>':'')+
-   (!info.owner?'<p>Only the organization owner can manage billing.</p>':
-    info.managed?button('portal','Manage subscription or cancel'):
-    !info.ready?'<p>Paid checkout isn’t available yet.</p>':'')+
-   button('refresh','Refresh plan')+
-   '<p role="status"></p>';
-  if(info.owner&&!info.managed){
-   for(const plan of ['Pro','Super']){
-    const target=document.getElementById('offers-'+plan);
-    if(info.eligible)target.innerHTML=button('trial','Try '+plan+' for 30 days',plan);
-    if(info.ready)target.innerHTML+=button('checkout','Subscribe monthly',plan,'month')+button('checkout','Subscribe annually',plan,'year');
-   }
-  }
-  if(info.level!=='Free'){
-   panel.insertAdjacentHTML('beforeend',`<section><h3>Compare selling prices</h3>
-   <p>Enter your cost per item and the sales you expect at each price. Estimates exclude fixed costs and taxes.</p>
-   <form id="price-options">${['Unit cost ($)','Price A ($)','Units at A','Price B ($)','Units at B'].map((label,i)=>'<label>'+label+'<input required type="number" min="0" max="'+([2,4].includes(i)?100000:1000000)+'" step="'+([2,4].includes(i)?1:0.01)+'" value="'+[20,30,100,35,80][i]+'"></label>').join('')}
-   ${button('compare','Compare')}
-   ${info.level==='Super'?'<label>Report heading<input maxlength="80" name="brand" value="'+escapeHtml(state.business?.name||'My business')+'"></label>'+button('report','Print or save branded PDF'):''}
-   <output aria-live="polite"></output></form></section>`);
-   panel.querySelector('form').onsubmit=e=>{e.preventDefault();panel.querySelector('[data-action="compare"]').click()};
-  }
-  let busy=false;
-  const parent=panel.closest('.plans-copy');
-  parent.onclick=async e=>{
-   const b=e.target.closest('button[data-action]');
-   if(!b||busy)return;
-   const {action,plan,interval}=b.dataset;
-   if(action==='refresh')return renderPlansFairness();
-   if(action==='trial'&&!confirm('Start the organization’s one free '+plan+' trial? It ends '+new Date(Date.now()+30*86400000).toLocaleDateString()+'. No card or automatic charge.'))return;
-   if(action==='checkout'&&info.trialEnd&&!confirm('A paid subscription starts immediately. Continue to Stripe?'))return;
-   const form=panel.querySelector('form');
-   const params={plan,interval};
-   if(action==='compare'||action==='report'){
-    if(!form.reportValidity())return;
-    params.values=Array.from(form.querySelectorAll('input[type=number]'),(el,i)=>Math.round(el.valueAsNumber*([2,4].includes(i)?1:100)));
-    params.brand=form.elements.brand?.value;
-   }
-   const status=panel.querySelector('[role=status]');
-   busy=true;b.disabled=true;status.textContent='Working…';
-   try{
-    const result=await call(action,params);
-    if(!panel.isConnected||state.organization?.id!==org)return;
-    if(result.refresh)return renderPlansFairness();
-    if(result.url){
-     if(!['https://checkout.stripe.com','https://billing.stripe.com'].includes(new URL(result.url).origin))throw Error('Unexpected billing URL.');
-     location.assign(result.url);return;
-    }
-    const summary=result.profits.map((n,i)=>'Option '+(i?'B':'A')+' · '+moneyFmt(n/100)).join(' / ');
-    form.querySelector('output').textContent=summary;
-    status.textContent='';
-    if(action==='report'){
-     const [cost,a,n,b,m]=result.values;
-     const report=document.createElement('article');
-     report.id='billing-print';
-     for(const line of [result.brand,'Pricing comparison · '+new Date(result.date).toLocaleDateString(),'Unit cost '+moneyFmt(cost/100),'A · '+n+' units at '+moneyFmt(a/100),'B · '+m+' units at '+moneyFmt(b/100),summary,'Estimated contribution before fixed costs and taxes.']){
-      const part=document.createElement(report.children.length?'p':'h1');part.textContent=line;report.append(part);
-     }
-     document.body.append(report);
-     try{window.print()}finally{report.remove()}
-    }
-   }catch(err){status.textContent=err.message;toast(err.message)}
-   finally{busy=false;b.disabled=false}
-  };
- }catch(err){panel.textContent=err.message}
 }
 function renderSettings(){
  const current=state.business?.job_type||'private';

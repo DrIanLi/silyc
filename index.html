@@ -454,14 +454,7 @@ dialog{border-radius:4px!important;box-shadow:0 8px 28px #0002!important}
 </style>
 
 
-<style id="businessos-plans-fairness">
-.plans-copy{max-width:72ch;font-size:15px;line-height:1.65;color:#32453b}
-.plans-copy h2{margin:0;font-size:21px}
-.plans-copy section{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
-.plans-copy h3{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 18px;margin:0;font-size:18px}
-.plans-copy h3 span{font-size:15px;font-weight:600;color:var(--green-dark);font-variant-numeric:tabular-nums}
-.plans-copy p{margin:8px 0 0}
-</style>
+<style>.price-comparison{max-width:560px;line-height:1.5}</style>
 
 
 <style id="businessos-existing-polish">/* BusinessOS 1.16.10 account-creation flow and agreement. */
@@ -557,10 +550,10 @@ input,select,textarea{background:#fffefa;border-radius:6px}
 
 </style>
 <style>
-.plans-copy button{margin:6px 8px 6px 0}
+.price-comparison button{margin:6px 8px 6px 0}
 #price-options output{display:block;margin:12px 0;font-weight:600}
-#billing-print{display:none}
-@media print{body:has(#billing-print)>:not(#billing-print){display:none!important}#billing-print{display:block;color:black;padding:2em}}
+#price-print{display:none}
+@media print{body:has(#price-print)>:not(#price-print){display:none!important}#price-print{display:block;color:black;padding:2em}}
 </style>
 </head>
 <body>
@@ -727,7 +720,7 @@ input,select,textarea{background:#fffefa;border-radius:6px}
             <button class="nav-item" data-page="Audit Log">Audit Log</button>
             <button class="nav-item" data-page="Strategy Lab">Strategy Lab</button>
             <button class="nav-item" data-page="Hiring Simulator">Hiring Simulator</button>
-            <button class="nav-item" data-page="Plans & Fairness">Plans &amp; Fairness</button>
+            <button class="nav-item" data-page="Price comparison">Price comparison</button>
           </div>
         </details>
       </nav>
@@ -750,7 +743,7 @@ input,select,textarea{background:#fffefa;border-radius:6px}
   <dialog id="record-dialog"><form id="record-form" method="dialog"><div class="dialog-head"><h2 id="dialog-title">Add record</h2><button type="button" class="icon-button" id="dialog-close" aria-label="Close">×</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button type="button" class="button" id="dialog-cancel">Cancel</button><button class="button primary" id="dialog-save" type="submit">Save</button></div><p id="dialog-message" class="message"></p></form></dialog>
   <link rel="manifest" href="./manifest.webmanifest">
   <script src="./businessos-config.js"></script>
-  <script src="./businessos-app.js?v=billing-1" defer></script>
+  <script src="./businessos-app.js?v=open-1" defer></script>
 </body></html>
 
 
