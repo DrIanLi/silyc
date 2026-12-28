@@ -385,6 +385,10 @@ function applyJobProfile(){
  $('page-eyebrow').textContent=p.label.toUpperCase();
 }
 async function loadWorkspace(){
+  if(new URLSearchParams(location.search).get('billing')==='return'){
+   state.page='Plans & Fairness';
+   history.replaceState(null,'',location.pathname);
+  }
   showView('app-view');$('sync-state').textContent='Syncing…';
   const {data:members,error}=await state.supabase.from('memberships').select('id,organization_id,user_id,display_name,role,created_at').eq('user_id',state.user.id);
   if(error)throw error;
@@ -1136,7 +1140,7 @@ function renderPlansFairness(){
  $('page-content').innerHTML=`
  <div class="plans-copy">
   <h2>Plans &amp; Fairness</h2>
-  <p>BusinessOS is free to use during the beta. Pro and Super are planned options. You can’t buy a subscription yet.</p>
+  <div id="billing-panel">Checking your plan…</div>
   <section>
    <h3>Free <span>$0, always</span></h3>
    <p>Choose from all ${WORKSPACE_TYPE_COUNT} workspace types. Manage projects and customers, assign tasks, track income and expenses, and see how much you earned.</p>
@@ -1144,18 +1148,101 @@ function renderPlansFairness(){
   </section>
   <section>
    <h3>Pro <span>$6.99 a month or $69.90 a year</span></h3>
-   <p>Everything in Free, plus tools for recurring work. Schedule a weekly sales report, set up automatic follow-ups and compare different pricing scenarios side by side.</p>
+   <p>Compare two prices and see how many sales each would need to cover your unit costs.</p><div id="offers-Pro"></div>
   </section>
   <section>
    <h3>Super <span>$16.99 a month or $169.90 a year</span></h3>
-   <p>Everything in Pro, plus custom report branding, reusable workflows for your team, extra cloud storage and priority support.</p>
+   <p>Includes Pro and printable pricing reports with your business name.</p><div id="offers-Super"></div>
   </section>
   <section>
-   <h3>How billing will work</h3>
-   <p>Annual plans cost the same as ten monthly payments. Eligible new customers can try Pro or Super for 30 days. We’ll show the end date and price upfront and ask before charging you.</p>
+   <h3>How billing works</h3>
+   <p>Prices are in US dollars. Annual plans cost ten monthly payments. One 30-day trial is available per eligible owner and organization. It ends without a charge. Paid plans renew until canceled.</p>
    <p>You can cancel or return to Free and keep access to your records and exports. We won’t put existing free tools behind a paywall, show ads or interrupt your work with upgrade prompts.</p>
   </section>
  </div>`;
+ loadBilling(document.getElementById("billing-panel"));
+}
+async function loadBilling(panel){
+ if(state.mode!=='online'){panel.textContent='Connect to a cloud account to manage plans.';return}
+ const org=state.organization.id;
+ const call=async(action,params={})=>{
+  if(state.organization?.id!==org||state.mode!=='online')throw Error('Reopen Plans to refresh this workspace.');
+  const {data,error}=await state.supabase.functions.invoke('businessos-billing',{body:{org,action,...params}});
+  if(error||!data)throw Error('Could not reach billing. Refresh or sign in again.');
+  if(data.message)throw Error(data.message);
+  return data;
+ };
+ const button=(action,label,plan='',interval='')=>`<button type="button" class="button" data-action="${action}" data-plan="${plan}" data-interval="${interval}">${label}</button>`;
+ try{
+  const info=await call('status');
+  if(!panel.isConnected)return;
+  const end=info.trialEnd||info.cancelAt*1000;
+  panel.innerHTML='<strong>Current plan · '+escapeHtml(info.level)+'</strong>'+
+   (end?'<p>'+(info.trialEnd?'Trial ends ':'Cancellation takes effect ')+new Date(end).toLocaleDateString()+'</p>':'')+
+   (!info.owner?'<p>Only the organization owner can manage billing.</p>':
+    info.managed?button('portal','Manage subscription or cancel'):
+    !info.ready?'<p>Paid checkout isn’t available yet.</p>':'')+
+   button('refresh','Refresh plan')+
+   '<p role="status"></p>';
+  if(info.owner&&!info.managed){
+   for(const plan of ['Pro','Super']){
+    const target=document.getElementById('offers-'+plan);
+    if(info.eligible)target.innerHTML=button('trial','Try '+plan+' for 30 days',plan);
+    if(info.ready)target.innerHTML+=button('checkout','Subscribe monthly',plan,'month')+button('checkout','Subscribe annually',plan,'year');
+   }
+  }
+  if(info.level!=='Free'){
+   panel.insertAdjacentHTML('beforeend',`<section><h3>Compare selling prices</h3>
+   <p>Enter your cost per item and the sales you expect at each price. Estimates exclude fixed costs and taxes.</p>
+   <form id="price-options">${['Unit cost ($)','Price A ($)','Units at A','Price B ($)','Units at B'].map((label,i)=>'<label>'+label+'<input required type="number" min="0" max="'+([2,4].includes(i)?100000:1000000)+'" step="'+([2,4].includes(i)?1:0.01)+'" value="'+[20,30,100,35,80][i]+'"></label>').join('')}
+   ${button('compare','Compare')}
+   ${info.level==='Super'?'<label>Report heading<input maxlength="80" name="brand" value="'+escapeHtml(state.business?.name||'My business')+'"></label>'+button('report','Print or save branded PDF'):''}
+   <output aria-live="polite"></output></form></section>`);
+   panel.querySelector('form').onsubmit=e=>{e.preventDefault();panel.querySelector('[data-action="compare"]').click()};
+  }
+  let busy=false;
+  const parent=panel.closest('.plans-copy');
+  parent.onclick=async e=>{
+   const b=e.target.closest('button[data-action]');
+   if(!b||busy)return;
+   const {action,plan,interval}=b.dataset;
+   if(action==='refresh')return renderPlansFairness();
+   if(action==='trial'&&!confirm('Start the organization’s one free '+plan+' trial? It ends '+new Date(Date.now()+30*86400000).toLocaleDateString()+'. No card or automatic charge.'))return;
+   if(action==='checkout'&&info.trialEnd&&!confirm('A paid subscription starts immediately. Continue to Stripe?'))return;
+   const form=panel.querySelector('form');
+   const params={plan,interval};
+   if(action==='compare'||action==='report'){
+    if(!form.reportValidity())return;
+    params.values=Array.from(form.querySelectorAll('input[type=number]'),(el,i)=>Math.round(el.valueAsNumber*([2,4].includes(i)?1:100)));
+    params.brand=form.elements.brand?.value;
+   }
+   const status=panel.querySelector('[role=status]');
+   busy=true;b.disabled=true;status.textContent='Working…';
+   try{
+    const result=await call(action,params);
+    if(!panel.isConnected||state.organization?.id!==org)return;
+    if(result.refresh)return renderPlansFairness();
+    if(result.url){
+     if(!['https://checkout.stripe.com','https://billing.stripe.com'].includes(new URL(result.url).origin))throw Error('Unexpected billing URL.');
+     location.assign(result.url);return;
+    }
+    const summary=result.profits.map((n,i)=>'Option '+(i?'B':'A')+' · '+moneyFmt(n/100)).join(' / ');
+    form.querySelector('output').textContent=summary;
+    status.textContent='';
+    if(action==='report'){
+     const [cost,a,n,b,m]=result.values;
+     const report=document.createElement('article');
+     report.id='billing-print';
+     for(const line of [result.brand,'Pricing comparison · '+new Date(result.date).toLocaleDateString(),'Unit cost '+moneyFmt(cost/100),'A · '+n+' units at '+moneyFmt(a/100),'B · '+m+' units at '+moneyFmt(b/100),summary,'Estimated contribution before fixed costs and taxes.']){
+      const part=document.createElement(report.children.length?'p':'h1');part.textContent=line;report.append(part);
+     }
+     document.body.append(report);
+     try{window.print()}finally{report.remove()}
+    }
+   }catch(err){status.textContent=err.message;toast(err.message)}
+   finally{busy=false;b.disabled=false}
+  };
+ }catch(err){panel.textContent=err.message}
 }
 function renderSettings(){
  const current=state.business?.job_type||'private';
