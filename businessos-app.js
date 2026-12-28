@@ -1133,57 +1133,29 @@ function bindGoto(){document.querySelectorAll('#page-content [data-goto]').forEa
 async function changeMemberRole(id){if(!canAdmin()||state.mode!=='online')return;const member=state.memberships.find(m=>m.id===id);if(!member)return;if(member.role==='Owner'&&role()!=='Owner')return toast('Only the Owner can change the Owner membership.');const next=prompt('New role: Administrator, Employee, or Viewer. Ownership transfer is managed separately.',member.role);if(next===null)return;if(!['Administrator','Employee','Viewer'].includes(next))return toast('Choose Administrator, Employee, or Viewer. Ownership transfer is not enabled yet.');try{const {data,error}=await state.supabase.functions.invoke('manage-inner-account',{body:{action:'change_role',membership_id:id,role:next}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Role update failed.');await loadPageData();renderTeam();toast('Role updated.')}catch(err){toast(err.message||'Role update failed. Deploy the secure manage-inner-account function first.')}}
 async function addExistingMember(){return toast('Use the secure email invitation form to add a person.');}
 function renderPlansFairness(){
- const planCard=(name,price,tagline,items,highlight=false)=>`<section class="plan-fair-card ${highlight?'plan-fair-highlight':''}"><div class="plan-fair-head"><div><h3>${name}</h3><p>${tagline}</p></div><div class="plan-fair-price"><strong>${price}</strong><span>/ month</span></div></div><ul>${items.map(item=>`<li>${item}</li>`).join('')}</ul></section>`;
  $('page-content').innerHTML=`
- <div class="page-heading"><div><h2>Plans &amp; Fairness</h2><p class="muted tiny">Clear pricing, useful free tools, and honest product practices.</p></div><span class="pill">Product commitment</span></div>
- <section class="plan-fair-principle"><span class="eyebrow">THE BUSINESSOS FAIRNESS RULE</span><h3>Value before revenue.</h3><p>Every plan must provide genuine value. We do not deliberately weaken essential tools, hide basic capabilities, or create frustration just to force an upgrade.</p></section>
- <div class="plan-fair-grid">
- ${planCard('Free','$0','Useful organization management for everyone.',[
-   `Access to all ${WORKSPACE_TYPE_COUNT} workspace types`,
-  'Basic management tools across the platform',
-  'Core projects, tasks, and financial tracking',
-  'Basic team and organization management',
-  'Basic analytics and standard reports',
-  'Remain on Free for as long as you want'
- ])}
- ${planCard('Plus','$12','More capable tools for growing organizations.',[
-  'Everything in Free',
-  'More advanced analytics and reporting',
-  'More powerful forecasting',
-  'Advanced automation capabilities',
-  'Enhanced management tools',
-  'Higher included usage allowances'
- ],true)}
- ${planCard('Max','$26','The most capable standard BusinessOS experience.',[
-  'Everything in Plus',
-  'The full standard feature set',
-  'Most advanced analytics and forecasting',
-  'Most powerful included automation',
-  'Advanced organization controls',
-  'Highest standard usage allowances'
- ])}
- </div>
- <section class="plan-fair-section"><h3>How the plans differ</h3><p class="muted tiny">The same core tools remain available. Paid plans improve depth, automation, analysis, and capacity.</p>
- <div class="table-wrap"><table class="plan-fair-table"><thead><tr><th>Capability</th><th>Free</th><th>Plus</th><th>Max</th></tr></thead><tbody>
- <tr><td>Workspace directory</td><td>All ${WORKSPACE_TYPE_COUNT} types</td><td>All ${WORKSPACE_TYPE_COUNT} types</td><td>All ${WORKSPACE_TYPE_COUNT} types</td></tr>
- <tr><td>Management tools</td><td>Basic, useful tools</td><td>More advanced tools</td><td>Full standard toolset</td></tr>
- <tr><td>Analytics</td><td>Basic</td><td>Advanced</td><td>Most advanced</td></tr>
- <tr><td>Forecasting</td><td>Core estimates</td><td>Scenario analysis</td><td>Advanced models</td></tr>
- <tr><td>Automation</td><td>Basic workflows</td><td>Advanced workflows</td><td>Most capable workflows</td></tr>
- <tr><td>Reports</td><td>Standard</td><td>Detailed</td><td>Advanced and customizable</td></tr>
- </tbody></table></div></section>
- <section class="plan-fair-section"><h3>Free trial and billing promises</h3><ul class="plan-fair-promises">
-  <li>Free is a permanent plan; it does not expire.</li>
-  <li>Eligible new customers can try Plus or Max for 30 days.</li>
-  <li>Customers see the price and trial end date before starting.</li>
-  <li>No automatic paid conversion without clear customer consent.</li>
-  <li>Monthly prices are shown clearly; no hidden fees.</li>
-  <li>Customers can cancel through a straightforward process.</li>
-  <li>Customers can export their own data without paying to retrieve it.</li>
- </ul></section>
- <section class="plan-fair-section"><h3>Optional paid add-ons</h3><p>Optional add-ons may provide separate services, extra capacity, or external integrations. They must not be used to paywall essential basic management tools already promised in a plan. Every add-on must show its price and what it includes before purchase.</p></section>
- <p class="plan-fair-disclaimer">This page records BusinessOS's intended product and pricing policy. Subscription checkout, trial timers, plan entitlements, billing, and cancellation are not activated by this page and must be implemented and tested before real customers are charged.</p>
- `;
+ <div class="plans-copy">
+  <h2>Plans &amp; Fairness</h2>
+  <p>BusinessOS is free to use during the beta. Pro and Super are planned options. You can’t buy a subscription yet.</p>
+  <section>
+   <h3>Free <span>$0, always</span></h3>
+   <p>Choose from all ${WORKSPACE_TYPE_COUNT} workspace types. Manage projects and customers, assign tasks, track income and expenses, and see how much you earned.</p>
+   <p>Team messages, surveys, analytics, AI Advisor and data exports are included. Stay on Free as long as it works for you.</p>
+  </section>
+  <section>
+   <h3>Pro <span>$6.99 a month or $69.90 a year</span></h3>
+   <p>Everything in Free, plus tools for recurring work. Schedule a weekly sales report, set up automatic follow-ups and compare different pricing scenarios side by side.</p>
+  </section>
+  <section>
+   <h3>Super <span>$16.99 a month or $169.90 a year</span></h3>
+   <p>Everything in Pro, plus custom report branding, reusable workflows for your team, extra cloud storage and priority support.</p>
+  </section>
+  <section>
+   <h3>How billing will work</h3>
+   <p>Annual plans cost the same as ten monthly payments. Eligible new customers can try Pro or Super for 30 days. We’ll show the end date and price upfront and ask before charging you.</p>
+   <p>You can cancel or return to Free and keep access to your records and exports. We won’t put existing free tools behind a paywall, show ads or interrupt your work with upgrade prompts.</p>
+  </section>
+ </div>`;
 }
 function renderSettings(){
  const current=state.business?.job_type||'private';
@@ -1531,4 +1503,5 @@ function businessToolInsight(key,rows){
  if(key==='strategy'){const active=data.filter(x=>isOpenStatus(x.status)).length;return `${data.length} plans saved · ${active} still in progress or review. Plans are prompts for lawful, constructive decision-making.`}
  return '';
 }
+
 

@@ -434,27 +434,12 @@ dialog{border-radius:4px!important;box-shadow:0 8px 28px #0002!important}
 
 
 <style id="businessos-plans-fairness">
-.plan-fair-principle{margin:18px 0 22px;padding:24px 26px;border-left:4px solid #27865c;background:#f2f8f4}
-.plan-fair-principle .eyebrow{font-size:10px;letter-spacing:.13em;font-weight:700;color:#54816a}
-.plan-fair-principle h3{font-size:24px;margin:8px 0;color:#203b2d}
-.plan-fair-principle p{max-width:780px;color:#617168;line-height:1.65;margin:0}
-.plan-fair-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
-.plan-fair-card{border:1px solid #e1e9e3;border-radius:12px;padding:19px;background:#fff;display:flex;flex-direction:column}
-.plan-fair-highlight{border-color:#8dbda0;box-shadow:0 5px 18px rgba(35,100,65,.08)}
-.plan-fair-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-.plan-fair-head h3{margin:0;font-size:18px}
-.plan-fair-head p{margin:5px 0 0;color:#718078;font-size:12px}
-.plan-fair-price{text-align:right;white-space:nowrap}
-.plan-fair-price strong{display:block;font-size:25px;color:#203b2d}
-.plan-fair-price span{font-size:11px;color:#718078}
-.plan-fair-card ul,.plan-fair-promises{padding-left:19px;margin:18px 0 0;color:#43544a;font-size:13px;line-height:1.8}
-.plan-fair-section{margin-top:25px}
-.plan-fair-section h3{margin-bottom:7px}
-.plan-fair-table{min-width:620px}
-.plan-fair-table th:first-child,.plan-fair-table td:first-child{font-weight:600}
-.plan-fair-disclaimer{margin-top:22px;padding-top:13px;border-top:1px solid #e2e9e4;color:#77837b;font-size:11px;line-height:1.6}
-@media(max-width:900px){.plan-fair-grid{grid-template-columns:1fr}.plan-fair-card{padding:17px}}
-@media(prefers-reduced-motion:reduce){.plan-fair-card{scroll-behavior:auto}}
+.plans-copy{max-width:72ch;font-size:15px;line-height:1.65;color:#32453b}
+.plans-copy h2{margin:0;font-size:21px}
+.plans-copy section{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.plans-copy h3{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 18px;margin:0;font-size:18px}
+.plans-copy h3 span{font-size:15px;font-weight:600;color:var(--green-dark);font-variant-numeric:tabular-nums}
+.plans-copy p{margin:8px 0 0}
 </style>
 
 
@@ -738,6 +723,7 @@ input,select,textarea{background:#fffefa;border-radius:6px}
   <dialog id="record-dialog"><form id="record-form" method="dialog"><div class="dialog-head"><h2 id="dialog-title">Add record</h2><button type="button" class="icon-button" id="dialog-close" aria-label="Close">×</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button type="button" class="button" id="dialog-cancel">Cancel</button><button class="button primary" id="dialog-save" type="submit">Save</button></div><p id="dialog-message" class="message"></p></form></dialog>
   <link rel="manifest" href="./manifest.webmanifest">
   <script src="./businessos-config.js"></script>
-  <script src="./businessos-app.js?v=74c4175b25fc" defer></script>
+  <script src="./businessos-app.js?v=plans-1" defer></script>
 </body></html>
+
 
