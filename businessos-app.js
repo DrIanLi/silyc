@@ -733,12 +733,7 @@ function renderSpecializedOperations(){
  $('page-content').querySelectorAll('[data-industry-delete]').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.industryDelete));
  $('special-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$('page-content').querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLowerCase().includes(q)))});
 }
-function renderSpecializedRegister(kind,title){
- const config=Object.values(kinds).find(x=>x.kind===kind);const rows=state.records.filter(r=>r.kind===kind&&!(kind==='task'&&['offer','industry'].includes(r.data.recordType)));
- const cols=config.fields.slice(0,kind==='appointment'?4:4);
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>${escapeHtml(title)}</h2><p class="muted tiny">Specialized workspace records. Keep entries administrative and avoid confidential or sensitive details.</p></div>${canEdit()?'<button class="button primary" id="special-add">＋ Add record</button>':''}</div><div class="toolbar"><input id="special-register-search" placeholder="Search register…"><span class="tiny muted">${rows.length} records</span></div><div class="table-wrap"><table><thead><tr>${cols.map(f=>`<th>${escapeHtml(f[1])}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(f=>`<td>${escapeHtml(r.data[f[0]]||'—')}</td>`).join('')}<td><button class="button" data-special-edit="${r.id}">Edit</button>${canAdmin()?` <button class="button danger" data-special-delete="${r.id}">Delete</button>`:''}</td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No records yet.</td></tr>`}</tbody></table></div>`;
- $('special-add')?.addEventListener('click',()=>openRecordDialog(kind));$('page-content').querySelectorAll('[data-special-edit]').forEach(b=>b.onclick=()=>openRecordDialog(kind,rows.find(r=>r.id===b.dataset.specialEdit)));$('page-content').querySelectorAll('[data-special-delete]').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.specialDelete));$('special-register-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$('page-content').querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLowerCase().includes(q)))});
-}
+function renderSpecializedRegister(kind,title){return renderRecordPage(kind,title)}
 function collectFields(title,markup,action,setup,read,host=null){
  if(host?.firstElementChild){
   host.querySelector('input,select,textarea')?.focus();
@@ -914,10 +909,57 @@ function renderIndustryWorkspace(){
  $('page-content').querySelectorAll('[data-industry-delete]').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.industryDelete));
  $('industry-search')?.addEventListener('input',e=>{const q=e.target.value.trim().toLocaleLowerCase();$('page-content').querySelectorAll('.table-wrap tbody tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLocaleLowerCase().includes(q))) });
 }
-function renderRecordPage(kind){const config=Object.values(kinds).find(x=>x.kind===kind),rows=state.records.filter(r=>r.kind===kind&&!(kind==='task'&&['offer','industry'].includes(r.data.recordType)));const columns=config.fields.slice(0,4);$('page-content').innerHTML=`<div class="page-heading"><div><h2>${config.title}</h2><p class="muted tiny">${state.mode==='offline'?'Records are saved in this browser only.':'Records are saved to your shared workspace.'}</p></div>${canEdit()?'<div class="row-actions">'+(kind==='legal'&&canAdmin()?'<button class="button" id="add-business-page">＋ Business page</button>':'')+'<button class="button primary" id="add-record">＋ Add record</button></div>':''}</div><div class="toolbar"><input id="record-search" placeholder="Search records…"><span class="tiny muted">${rows.length} records</span></div><div class="table-wrap"><table><thead><tr>${columns.map(f=>`<th>${escapeHtml(f[1])}</th>`).join('')}<th>Updated</th><th>Actions</th></tr></thead><tbody>${rows.map(r=>`<tr>${columns.map(f=>`<td>${escapeHtml(r.data[f[0]]||'—')}</td>`).join('')}<td>${new Date(r.updated_at||r.created_at).toLocaleDateString()}</td><td><div class="row-actions"><button class="button" data-edit="${r.id}">Edit</button>${canAdmin()?`<button class="button danger" data-delete="${r.id}">Delete</button>`:''}</div></td></tr>`).join('')||`<tr><td colspan="${columns.length+2}" class="empty">No records yet.</td></tr>`}</tbody></table></div>`;
-  $('add-record')?.addEventListener('click',()=>openRecordDialog(kind));$('add-business-page')?.addEventListener('click',addBusinessPage);$('record-search').addEventListener('input',e=>{const q=e.target.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLowerCase().includes(q)))});
-  $('page-content').querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openRecordDialog(kind,state.records.find(r=>r.id===b.dataset.edit)));
-  $('page-content').querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.delete));
+function renderRecordPage(kind,customTitle){
+ const config=Object.values(kinds).find(x=>x.kind===kind);
+ const rows=state.records.filter(r=>r.kind===kind&&!(kind==='task'&&['offer','industry','business_tool','audit_log'].includes(r.data.recordType)));
+ const [name, ...fields]=config.fields;
+ const facet=fields.find(f=>f[0]===(kind==='customer'?'relationship':'status'))||fields[0];
+ const label=r=>r.data[name[0]]||'Untitled';
+ const value=r=>String(r.data[facet[0]]||'Unspecified');
+ const options=[...new Set(rows.map(value))].sort();
+ const esc=escapeHtml;
+ let current,tab='Details';
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>${esc(customTitle||config.title)}</h2><p class="muted tiny">${customTitle?'Keep entries administrative and avoid sensitive details.':state.mode==='offline'?'Saved on this device':'Shared workspace'}</p></div>
+ <div class="row-actions">${kind==='legal'&&canAdmin()?'<button class="button" id="add-business-page">Add business page</button>':''}${canEdit()?'<button class="button primary" id="add-record">+ Add record</button>':''}</div></div>
+ <section class="register"><div class="register-controls"><input type="search" id="record-search" aria-label="Search all fields" placeholder="Search names, dates, notes…">
+ <select id="record-group" aria-label="Filter by ${esc(facet[1])}"><option value="">All · ${esc(facet[1])}</option>${options.map(x=>'<option>'+esc(x)+'</option>').join('')}</select>
+ <select id="record-order" aria-label="Sort records"><option value="recent">Recently updated</option><option value="name">Name A–Z</option><option value="old">Oldest first</option></select>
+ <button id="record-clear" class="button">Reset</button></div>
+ <div class="register-body"><div><div id="record-count"></div><div id="record-index"></div></div><article id="inspector"></article></div></section>`;
+ $('add-record')?.addEventListener('click',()=>openRecordDialog(kind));
+ $('add-business-page')?.addEventListener('click',addBusinessPage);
+ const search=$('record-search'),group=$('record-group'),order=$('record-order'),index=$('record-index'),detail=$('inspector');
+ const date=d=>d?new Date(d).toLocaleDateString():'—';
+ function inspect(r){
+  current=r;
+  if(!r){detail.innerHTML='<p>Select a record to inspect its details.</p>';return}
+  const content=tab==='Details'?fields.filter(f=>f[0]!=='notes').map(([key,title])=>[title,r.data[key]]):tab==='Notes'?[['Notes',r.data.notes||'No notes recorded.']]:[['Created',date(r.created_at)],['Last update',date(r.updated_at||r.created_at)],['Record ID',r.id]];
+  detail.innerHTML=`<small>${esc(value(r))}</small><h3>${esc(label(r))}</h3><div class="inspect-tabs">${['Details','Notes','History'].map(t=>'<button aria-pressed="'+(tab===t)+'">'+t+'</button>').join('')}</div>
+  <dl>${content.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v==null||v===''?'—':v)+'</dd>').join('')}</dl>
+  <div class="row-actions">${canEdit()?'<button class="button" data-modify>Edit record</button>':''}${canAdmin()?'<button class="button danger" data-remove>Delete</button>':''}</div>`;
+  detail.querySelectorAll('.inspect-tabs button').forEach(btn=>btn.onclick=()=>{tab=btn.textContent;inspect(r);detail.querySelector('[aria-pressed=true]').focus({preventScroll:true})});
+  detail.querySelector('[data-modify]')?.addEventListener('click',()=>openRecordDialog(kind,r));
+  detail.querySelector('[data-remove]')?.addEventListener('click',()=>deleteRecord(r.id));
+ }
+ function draw(){
+  const terms=search.value.toLowerCase().trim().split(/\s+/);
+  const visible=rows.filter(r=>{
+   const text=config.fields.map(([k])=>r.data[k]).join(' ').toLowerCase();
+   return (!group.value||value(r)===group.value)&&terms.every(t=>text.includes(t));
+  });
+  const when=r=>Date.parse(r.updated_at||r.created_at)||0;
+  visible.sort((a,b)=>order.value==='name'?label(a).localeCompare(label(b)):order.value==='old'?when(a)-when(b):when(b)-when(a));
+  if(!visible.includes(current))current=visible[0];
+  $('record-count').textContent=visible.length+' of '+rows.length+' records';
+  index.innerHTML=visible.map(r=>`<button aria-pressed="${r===current}"><strong>${esc(label(r))}</strong><small>${date(r.updated_at||r.created_at)}</small><span>${esc(value(r))}</span></button>`).join('')||'<p>No records to show.</p>';
+  index.querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{
+   index.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');btn.setAttribute('aria-pressed','true');tab='Details';inspect(visible[i]);
+   if(detail.clientWidth===detail.parentElement.clientWidth)detail.scrollIntoView({block:'nearest'});
+  });
+  inspect(current);
+ }
+ search.oninput=group.onchange=order.onchange=draw;
+ $('record-clear').onclick=()=>{search.value=group.value='';order.selectedIndex=0;draw()};draw();
 }
 function openRecordDialog(kind,record=null){if(!canEdit())return toast('Your role is read-only.');const config=Object.values(kinds).find(x=>x.kind===kind);if(kind==='industry')config.fields=industry().fields;state.editing={kind,record};$('dialog-title').textContent=record?'Edit record':config.title||'Add record';$('dialog-message').textContent='';$('dialog-fields').innerHTML=config.fields.map(([key,label,type='text',opts=''])=>{const val=record?.data?.[key]??'';if(type==='textarea')return `<label>${label}<textarea name="${key}" rows="3">${escapeHtml(val)}</textarea></label>`;if(type==='select')return `<label>${label}<select name="${key}">${opts.split(',').map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select></label>`;return `<label>${label}<input name="${key}" type="${type}" ${type==='number'?'min="0" step="0.01"':''} value="${escapeHtml(val)}" ${key==='amount'?'required':''}></label>`}).join('');$('record-dialog').showModal()}
 function isValidDateOnly(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const date=new Date(`${value}T00:00:00.000Z`);return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value}
@@ -1802,3 +1844,51 @@ function attachSectionReport(){
 }
 new MutationObserver(attachSectionReport).observe($('page-content'),{childList:true});
 attachSectionReport();
+
+(function workspaceNavigation(){
+ const app=$('app-view'),nav=$('main-nav'),finder=$('page-find'),recent=$('recent-pages');
+ const links=[...nav.querySelectorAll('[data-page]')];
+ const visited=[];
+ let original=null;
+ function find(){
+  const q=finder.value.trim().toLowerCase();
+  if(q&&!original)original=[...nav.querySelectorAll('details[open]')];
+  for(const group of nav.querySelectorAll('details')){
+   const buttons=[...group.querySelectorAll('[data-page]')];
+   for(const b of buttons){
+    const text=[group.querySelector('summary').textContent,b.dataset.page,b.textContent].join(' ').toLowerCase();
+    b.hidden=!!q&&!q.split(/\s+/).every(t=>text.includes(t));
+   }
+   group.hidden=buttons.every(b=>b.hidden);
+   if(q)group.open=!group.hidden;
+   else if(original)group.open=original.includes(group)||!!group.querySelector('.active');
+  }
+  if(!q)original=null;
+  $('page-find-empty').hidden=links.some(b=>!b.hidden);
+ }
+ finder.oninput=find;
+ finder.onkeydown=e=>{
+  if(e.key==='Escape'){finder.value='';find();finder.blur()}
+  if(e.key==='Enter'){e.preventDefault();links.find(b=>!b.hidden)?.click()}
+ };
+ nav.addEventListener('click',e=>{if(e.target.closest('[data-page]')){finder.value='';find()}});
+ function track(){
+  if(!links.some(b=>b.dataset.page===state.page))return;
+  const old=visited.indexOf(state.page);if(old!==-1)visited.splice(old,1);
+  visited.unshift(state.page);visited.length=Math.min(5,visited.length);
+  recent.replaceChildren();
+  for(const key of visited){
+   const link=links.find(b=>b.dataset.page===key);
+   const button=document.createElement('button');
+   button.textContent=link.textContent.trim();button.type='button';
+   if(key===state.page)button.setAttribute('aria-current','page');
+   else button.onclick=()=>link.click();
+   recent.append(button);
+  }
+ }
+ new MutationObserver(track).observe($('page-title'),{childList:true});track();
+ const compact=$('compact-view');
+ function density(on){app.classList.toggle('compact-view',on);compact.setAttribute('aria-pressed',String(on))}
+ try{density(localStorage.getItem('bos-density')==='compact')}catch{density(false)}
+ compact.onclick=()=>{density(!app.classList.contains('compact-view'));try{localStorage.setItem('bos-density',app.classList.contains('compact-view')?'compact':'normal')}catch{}};
+})();

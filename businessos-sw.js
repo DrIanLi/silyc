@@ -1,9 +1,9 @@
 /* BusinessOS app-shell cache. Supabase data is never cached by this worker. */
-const CACHE_NAME = 'businessos-shell-beta-1-17-7-studio-4';
+const CACHE_NAME = 'businessos-shell-beta-1-17-7-studio-5';
 const APP_SHELL = [
   './',
   './index.html',
-  './businessos-app.js?v=studio-4',
+  './businessos-app.js?v=studio-5',
   './businessos-config.js',
   './manifest.webmanifest'
 ];
