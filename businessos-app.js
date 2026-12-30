@@ -373,13 +373,13 @@ $('setup-form').addEventListener('submit',async e=>{e.preventDefault();setMessag
 $('signout-button').addEventListener('click',async()=>{const {error}=await state.supabase.auth.signOut();if(error){toast(error.message||'Sign-out could not be completed.');return}state.user=null;state.membership=null;state.memberships=[];state.organization=null;state.businesses=[];state.business=null;state.records=[];state.surveys=[];state.teamMessages=[];state.teamMessagesError=null;state.teamMessagesLoading=false;state.aiConversation=[];offlineStore.sessionUserId=null;persistOfflineStore();showView('auth-view');setAuthMode(false)});
 $('refresh-button').addEventListener('click',()=>loadPageData().then(renderPage).catch(showError));
 $('business-picker').addEventListener('change',()=>{const selected=state.businesses.find(b=>b.id===$('business-picker').value);if(!selected){$('business-picker').value=state.business?.id||'';toast('Choose a business from the available list.');return}state.business=selected;state.records=[];state.surveys=[];state.aiConversation=[];$('page-content').innerHTML='<div class="notice">Loading this business…</div>';loadPageData().then(renderPage).catch(err=>{renderPage();showError(err)})});
- $('main-nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(!b)return;state.page=b.dataset.page;document.querySelector('.nav-more')?.toggleAttribute('open',!!b.closest('.nav-more'));if(state.page==='Strategy Lab')state.toolTab='strategy';else if(state.page==='Business Tools'&&state.toolTab==='strategy')state.toolTab='operations';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));loadPageData().then(renderPage).catch(showError)});
+ $('main-nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(!b)return;state.page=b.dataset.page;b.closest('details').open=true;if(state.page==='Strategy Lab')state.toolTab='strategy';else if(state.page==='Business Tools'&&state.toolTab==='strategy')state.toolTab='operations';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));loadPageData().then(renderPage).catch(showError)});
 $('dialog-close').onclick=$('dialog-cancel').onclick=()=> $('record-dialog').close();
 $('record-form').addEventListener('submit',saveDialog);
 
 function applyJobProfile(){
  const p=jobProfile();
-  document.querySelectorAll('#main-nav [data-page]').forEach(b=>{const base=b.dataset.baseLabel||b.textContent.trim();b.dataset.baseLabel=base;b.textContent=p.nav[b.dataset.page]||p.nav[base]||base});
+  document.querySelectorAll('#main-nav [data-page]').forEach(b=>{const base=b.dataset.baseLabel||b.textContent.trim();b.dataset.baseLabel=base;const icon=b.querySelector("svg");b.textContent=p.nav[b.dataset.page]||p.nav[base]||base;if(icon)b.prepend(icon)});
  const pageMap={'Business Management':'Business Management','Projects & Tasks':'Projects & Tasks','Industry Workspace':p.nav['Industry Workspace']||'Operations','Money':'Revenue & Profit','Analytics':'Analytics','Customers':p.nav.Customers||'Customers','Appointments':p.nav.Appointments||'Appointments','Surveys':'Surveys','Team & Access':'Team & Access','Team Messages':'Team Messages','Settings':'Settings','Overview':'Overview'};
  document.querySelectorAll('#main-nav [data-page]').forEach(b=>{b.title=b.textContent.trim();const words=b.textContent.trim().split(/\s+|&/).filter(Boolean);b.dataset.short=words.map(w=>w[0]).join('').slice(0,2).toUpperCase()});
  $('page-eyebrow').textContent=p.label.toUpperCase();
@@ -602,24 +602,76 @@ function businessOSAIReply(question){
  const soon=stats.dueSoon.length;
  return `For ${state.business?.name||'this business page'}: ${stats.records.length} record(s), ${stats.open.length} open, ${stats.completed} complete/closed, ${overdue} overdue, and ${soon} due within seven days. ${stats.surveys.length} survey(s) are configured. Ask about overdue items, progress, surveys, or recorded income and expenses for a focused answer.`;
 }
-function renderAIAdvisor(){
- const stats=businessOSAIStats();
- const conversation=Array.isArray(state.aiConversation)?state.aiConversation:[];
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>BusinessOS AI Advisor</h2><p class="muted tiny">A private, local advisor for the workspace data already loaded in this browser.</p></div><span class="pill">No AI API fee</span></div>
- <div class="notice"><strong>How this advisor works</strong><br>It summarizes your records with built-in business rules. It does not send prompts or workspace data to an AI provider, and it is not a general-purpose language model.</div>
- <div class="grid" style="margin-top:14px">${stat('Records',stats.records.length,'In this business page')}${stat('Open items',stats.open.length,'Not marked complete')}${stat('Overdue',stats.overdue.length,'Open items past date')}${stat('Due soon',stats.dueSoon.length,'Within seven days')}</div>
- <div class="card" style="margin-top:16px"><h3 style="margin-top:0">Ask your advisor</h3><p class="tiny muted">Try a question or choose a prompt. Answers are based only on the current business page.</p>
- <div class="row-actions" style="margin-bottom:12px"><button type="button" class="button" data-ai-prompt="Summarize my workspace">Workspace summary</button><button type="button" class="button" data-ai-prompt="Explain my graphs in words">Explain my graphs</button><button type="button" class="button" data-ai-prompt="What needs attention?">Needs attention</button><button type="button" class="button" data-ai-prompt="What should I do next?">Next step</button><button type="button" class="button" data-ai-prompt="Summarize my revenue and expenses">Money stats</button></div>
- <div id="ai-advisor-chat" class="list" aria-live="polite">${conversation.length?conversation.map(message=>`<div class="list-item"><strong>${message.role==='user'?'You':'Advisor'}</strong><p style="white-space:pre-wrap;margin:5px 0 0">${escapeHtml(message.text)}</p></div>`).join(''):`<div class="list-item"><strong>Advisor</strong><p style="margin:5px 0 0">${escapeHtml(businessOSAIReply('summarize my workspace'))}</p></div>`}</div>
- <form id="ai-advisor-form" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px"><label for="ai-advisor-prompt" style="flex:1;min-width:220px">Your question<input id="ai-advisor-prompt" maxlength="300" autocomplete="off" placeholder="What should I focus on this week?" required></label><button class="button primary" type="submit">Ask</button></form></div>
- <p class="tiny muted" style="margin-top:12px">Tips are simple rules based on recorded information, not predictions. Check the underlying records before making a business or financial decision. This chat stays in memory and clears when you switch business pages or sign out.</p>`;
- $('ai-advisor-form')?.addEventListener('submit',event=>{event.preventDefault();const input=$('ai-advisor-prompt'),question=input?.value.trim();if(!question)return;state.aiConversation=[...(state.aiConversation||[]),{role:'user',text:question},{role:'assistant',text:businessOSAIReply(question)}].slice(-24);renderAIAdvisor();$('ai-advisor-prompt')?.focus();});
- $('page-content').querySelectorAll('[data-ai-prompt]').forEach(button=>button.addEventListener('click',()=>{const question=button.dataset.aiPrompt;state.aiConversation=[...(state.aiConversation||[]),{role:'user',text:question},{role:'assistant',text:businessOSAIReply(question)}].slice(-24);renderAIAdvisor();$('ai-advisor-prompt')?.focus();}));
+const reviewPages={
+ 'Workload':['task','status','priority','Projects & Tasks'],
+ 'Operations review':['industry','recordTypeLabel','status','Industry Workspace'],
+ 'Customer activity':['customer','relationship','organization','Customers'],
+ 'Appointment trends':['appointment','status','contact','Appointments'],
+ 'Team activity':['task','owner','status','Projects & Tasks'],
+ 'Revenue analysis':['income','category','contact','Money'],
+ 'Expense analysis':['expense','category','contact','Money']
+};
+function reviewRows(kind){
+ const financial=['income','expense'].includes(kind);
+ const source=kind==='industry'?industryRows():state.records.filter(r=>financial?r.kind==='finance'&&normalizeStatus(r.data.direction)===kind&&normalizeStatus(r.data.status||'Cleared')==='cleared':r.kind===kind&&(kind!=='task'||!['offer','industry','business_tool','audit_log'].includes(r.data.recordType)));
+ return source.map(({data:d,created_at})=>({...d,day:String(financial||kind==='appointment'?d.date||'':created_at||'').slice(0,10),weight:financial?Math.max(0,Number(d.amount)||0):1}));
 }
-
+function distribution(rows,key,title,currency=false){
+ const totals=new Map();
+ for(const r of rows){
+  const name=String(r[key]||'Unspecified');
+  totals.set(name,(totals.get(name)||0)+r.weight);
+ }
+ const pairs=[...totals].sort((a,b)=>b[1]-a[1]),max=pairs[0]?.[1]||1;
+ return `<figure><figcaption>${title}</figcaption>${pairs.slice(0,8).map(([label,value])=>`<div class="rank"><span>${escapeHtml(label)}</span><b>${currency?moneyFmt(value):value}</b><i style="width:${100*value/max}%"></i></div>`).join('')||'<p>No records in this selection.</p>'}${pairs.length>8?'<small>Top eight shown</small>':''}</figure>`;
+}
+function reviewTrend(rows,n,currency){
+ const now=new Date();
+ const periods=Array.from({length:n},(_,i)=>{
+  const day=new Date(now.getFullYear(),now.getMonth()+1-n+i,1);
+  const amount=rows.filter(r=>r.day.startsWith(localDateISO(day).slice(0,7))).reduce((a,r)=>a+r.weight,0);
+  return [day.toLocaleDateString(undefined,{month:'short'}),amount];
+ });
+ const peak=Math.max(...periods.map(p=>p[1]))||1;
+ return '<div class="history-scroll"><div class="history">'+periods.map(([label,value])=>`<div><small>${currency?moneyFmt(value):value}</small><i style="height:${125*value/peak}px"></i>${label}</div>`).join('')+'</div></div>';
+}
+function renderReview(){
+ const [kind,first,second,target]=reviewPages[state.page], rows=reviewRows(kind);
+ const currency=target==='Money',labels={recordTypeLabel:'Record type',status:'Status',priority:'Priority',owner:'Assigned to',category:'Category',contact:'Contact',organization:'Organization',relationship:'Relationship'};
+ const dateLabel=currency?'Transaction date':kind==='appointment'?'Appointment date':'Date added';
+ $('page-content').innerHTML=`<section class="analysis"><h2>${state.page}</h2><div class="toolbar"><label>Period<select id="review-period"><option value="3">3 months</option><option selected value="6">6 months</option><option value="12">12 months</option></select></label>
+ <label>${labels[first]}<select id="review-segment"><option value="">All</option>${[...new Set(rows.map(r=>r[first]).filter(Boolean))].map(x=>'<option>'+escapeHtml(String(x))+'</option>').join('')}</select></label>
+ <button class="button" data-goto="${target}">Open ${target}</button></div><div id="review-body"></div></section>`;
+ function draw(){
+  const n=Number($('review-period').value),now=new Date(),start=localDateISO(new Date(now.getFullYear(),now.getMonth()+1-n,1)),end=localDateISO(new Date(now.getFullYear(),now.getMonth()+1,1));
+  const filtered=rows.filter(r=>!$('review-segment').value||r[first]===$('review-segment').value);
+  const selected=filtered.filter(r=>r.day>=start&&r.day<end);
+  const total=selected.reduce((a,r)=>a+r.weight,0);
+  $('review-body').innerHTML=`<h3>${currency?moneyFmt(total)+' cleared · ':''}${selected.length} records</h3><p>${dateLabel} · ${start} through the current month · ${filtered.filter(r=>!r.day).length} undated excluded</p>
+  ${reviewTrend(selected,n,currency)}<div class="splits">${distribution(selected,first,labels[first],currency)}${distribution(selected,second,labels[second],currency)}</div>
+  <h3>Matching records</h3><div class="table-wrap"><table><thead><tr><th>${dateLabel}</th><th>Name</th><th>${labels[first]}</th><th>${currency?'Amount':labels[second]}</th></tr></thead><tbody>${selected.sort((a,b)=>b.day.localeCompare(a.day)).map(r=>`<tr><td>${escapeHtml(r.day)}</td><td>${escapeHtml(r.title||r.name||r.recordTitle||'Untitled')}</td><td>${escapeHtml(r[first]||'—')}</td><td>${currency?moneyFmt(r.weight):escapeHtml(r[second]||'—')}</td></tr>`).join('')}</tbody></table></div>`;
+  $('review-body').insertAdjacentHTML('beforeend','<h3>Record details</h3><div class="directory">'+sectionDirectory(selected.map(r=>({...r,label:r.name||r.title||r.recordTitle})),first)+'</div>');
+ }
+ $('review-period').onchange=$('review-segment').onchange=draw;draw();bindGoto();
+}
+function renderAIAdvisor(){
+ const m=moneyTotals(),tasks=reviewRows('task'),contacts=reviewRows('customer'),appointments=reviewRows('appointment');
+ $('page-content').innerHTML=`<section class="analysis"><h2>AI Advisor · Workspace statistics</h2>
+ <p>All recorded activity for this business. Financial totals include cleared transactions only.</p>
+ <h3>${moneyFmt(m.profit)} profit · ${m.income?(100*m.profit/m.income).toFixed(1)+'% margin':'Margin unavailable'}</h3>
+ <p>${moneyFmt(m.income)} income · ${moneyFmt(m.expenses)} expenses · ${moneyFmt(m.pending)} pending</p>
+ <h3>Monthly cash flow</h3><p>Income in green, expenses in orange · Six months by transaction date</p>${cashHistory(6)}
+ <div class="splits">${distribution(reviewRows('income'),'category','Revenue by category',true)}${distribution(reviewRows('expense'),'category','Spending by category',true)}
+ ${distribution(tasks,'status','Task status')}${distribution(tasks,'priority','Task priority')}
+ ${distribution(contacts,'relationship','Customer relationships')}${distribution(appointments,'status','Appointments')}</div>
+ <h3>Tasks added each month</h3>${reviewTrend(tasks,6,false)}
+ <h3>Customers added each month</h3>${reviewTrend(contacts,6,false)}</section>`;
+}
 function renderPage(){
   $('page-content').classList.toggle('editorial-page',state.page!=='Overview');
   const activeNav=document.querySelector(`#main-nav [data-page="${CSS.escape(state.page)}"]`);$('page-title').textContent=activeNav?.textContent?.trim()||state.page;$('page-eyebrow').textContent=state.business?.name?.toUpperCase()||'WORKSPACE';
+  if(activeNav)activeNav.closest('details').open=true;
+  if(Object.hasOwn(reviewPages,state.page))return renderReview();
   if(state.page==='Hiring Simulator')return renderHiringSimulator();
   if(state.page==='Price comparison')return renderPriceComparison();
   if(state.page==='Strategy Lab'){state.toolTab='strategy';return renderBusinessTools()}
@@ -687,6 +739,119 @@ function renderSpecializedRegister(kind,title){
  $('page-content').innerHTML=`<div class="page-heading"><div><h2>${escapeHtml(title)}</h2><p class="muted tiny">Specialized workspace records. Keep entries administrative and avoid confidential or sensitive details.</p></div>${canEdit()?'<button class="button primary" id="special-add">＋ Add record</button>':''}</div><div class="toolbar"><input id="special-register-search" placeholder="Search register…"><span class="tiny muted">${rows.length} records</span></div><div class="table-wrap"><table><thead><tr>${cols.map(f=>`<th>${escapeHtml(f[1])}</th>`).join('')}<th>Actions</th></tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(f=>`<td>${escapeHtml(r.data[f[0]]||'—')}</td>`).join('')}<td><button class="button" data-special-edit="${r.id}">Edit</button>${canAdmin()?` <button class="button danger" data-special-delete="${r.id}">Delete</button>`:''}</td></tr>`).join('')||`<tr><td colspan="${cols.length+1}" class="empty">No records yet.</td></tr>`}</tbody></table></div>`;
  $('special-add')?.addEventListener('click',()=>openRecordDialog(kind));$('page-content').querySelectorAll('[data-special-edit]').forEach(b=>b.onclick=()=>openRecordDialog(kind,rows.find(r=>r.id===b.dataset.specialEdit)));$('page-content').querySelectorAll('[data-special-delete]').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.specialDelete));$('special-register-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$('page-content').querySelectorAll('tbody tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLowerCase().includes(q)))});
 }
+function collectFields(title,markup,action,setup,read,host=null){
+ if(host?.firstElementChild){
+  host.querySelector('input,select,textarea')?.focus();
+  return Promise.resolve(null);
+ }
+ return new Promise(resolve=>{
+  const dialog=document.createElement(host?'section':'dialog');
+  dialog.className='workspace-editor';
+  dialog.setAttribute('aria-labelledby','editor-title');
+  dialog.innerHTML='<form><h2 id="editor-title">'+escapeHtml(title)+'</h2>'+markup+
+   '<footer><button type="button" class="button" data-cancel>Cancel</button><button class="button primary" type="submit">'+escapeHtml(action)+'</button></footer></form>';
+  (host||document.body).append(dialog);
+  const form=dialog.querySelector('form');
+  let result=null;
+  const opener=document.activeElement;
+  const finish=()=>{
+   dialog.remove();
+   if(host&&opener?.isConnected)opener.focus({preventScroll:true});
+   resolve(result);
+  };
+  if(host){
+   dialog.close=finish;
+   dialog.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();finish()}};
+  }else dialog.onclose=finish;
+  form.querySelector('[data-cancel]').onclick=()=>dialog.close();
+  form.oninput=e=>e.target.setCustomValidity('');
+  form.onsubmit=e=>{
+   e.preventDefault();
+   for(const field of form.querySelectorAll('[required]')){
+    if(!field.value.trim()){field.setCustomValidity('Enter a value.');field.reportValidity();return}
+   }
+   result=read(form);
+   if(result!==null)dialog.close();
+  };
+  setup(form);
+  if(host){
+   form.querySelector('input,select,textarea')?.focus({preventScroll:true});
+   dialog.scrollIntoView({block:'start'});
+  }else dialog.showModal();
+ });
+}
+function choiceField(label,choices,value=''){
+ return '<label>'+escapeHtml(label)+'<select required><option value="">Choose an answer</option>'+choices.map(v=>'<option'+(v===value?' selected':'')+'>'+escapeHtml(v)+'</option>').join('')+'</select></label>';
+}
+function singleField(title,label,choices,value){
+ return collectFields(title,choices?choiceField(label,choices,value):'<label>'+escapeHtml(label)+'<input required autofocus></label>','Save',()=>{},form=>form.querySelector('[required]').value.trim());
+}
+function surveyDraft(){
+ return collectFields('New survey','<label>Survey title<input required autofocus placeholder="Customer feedback"></label><div class="questions"></div><button class="button" type="button" data-add>+ Add question</button>','Save draft',form=>{
+  const list=form.querySelector('.questions');
+  function refresh(){
+   [...list.children].forEach((row,i)=>{
+    row.querySelector('legend').textContent='Question '+(i+1);
+    row.querySelector('[data-up]').disabled=!i;
+    row.querySelector('[data-down]').disabled=i===list.children.length-1;
+    row.querySelector('[data-remove]').disabled=list.children.length===1;
+   });
+  }
+  function add(){
+   const row=document.createElement('fieldset');
+   row.innerHTML='<legend></legend><label>Question text<input required placeholder="What could we improve?"></label><label>Answer type<select><option>Short answer</option><option>Multiple choice</option><option>Dropdown</option><option>Rating</option><option>Yes / No</option></select></label><label hidden>Options, one per line<textarea disabled rows="3"></textarea></label><div class="row-actions"><button type="button" class="button" data-up>Move up</button><button type="button" class="button" data-down>Move down</button><button type="button" class="button" data-remove>Remove</button></div>';
+   const type=row.querySelector('select'),options=row.querySelector('textarea');
+   type.onchange=()=>{
+    options.disabled=options.parentElement.hidden=!['Multiple choice','Dropdown'].includes(type.value);
+    options.setCustomValidity('');
+   };
+   row.querySelector('[data-up]').onclick=()=>{list.insertBefore(row,row.previousElementSibling);refresh()};
+   row.querySelector('[data-down]').onclick=()=>{list.insertBefore(row.nextElementSibling,row);refresh()};
+   row.querySelector('[data-remove]').onclick=()=>{row.remove();refresh()};
+   list.append(row);refresh();
+   if(list.children.length>1)row.querySelector('input').focus();
+  }
+  form.querySelector('[data-add]').onclick=add;
+  add();
+ },form=>{
+  const questions=[];
+  for(const row of form.querySelectorAll('fieldset')){
+   const field=row.querySelector('textarea');
+   const options=field.disabled?[]:[...new Set(field.value.split('\n').map(v=>v.trim()).filter(Boolean))];
+   if(!field.disabled&&options.length<2){field.setCustomValidity('Enter at least two different options.');field.reportValidity();return null}
+   questions.push({id:String(questions.length+1),text:row.querySelector('input').value.trim(),type:row.querySelector('select').value,options});
+  }
+  return {title:form.querySelector('input').value.trim(),questions};
+ },$('survey-editor'));
+}
+function cashHistory(count){
+ const now=new Date();
+ const months=Array.from({length:count},(_,i)=>{
+  const date=new Date(now.getFullYear(),now.getMonth()+1-count+i,1);
+  return {key:localDateISO(date).slice(0,7),label:date.toLocaleDateString(undefined,{month:'short'}),income:0,expense:0};
+ });
+ for(const {data} of moneyRows()){
+  const month=months.find(m=>m.key===String(data.date||'').slice(0,7));
+  const direction=normalizeStatus(data.direction);
+  if(month&&['income','expense'].includes(direction)&&normalizeStatus(data.status||'Cleared')==='cleared')
+   month[direction]+=Math.max(0,Number(data.amount)||0);
+ }
+ const max=Math.max(1,...months.flatMap(m=>[m.income,m.expense]));
+ return months.map(m=>`<div class="ledger-month"><strong>${m.label}</strong>${['income','expense'].map(k=>`<div><i style="width:${100*m[k]/max}%"></i><span><span class="visually-off">${k} </span>${escapeHtml(moneyFmt(m[k]))}</span></div>`).join('')}</div>`).join('');
+}
+function dashboardReport(tasks,due,today){
+ const late=tasks.filter(t=>due(t)&&due(t)<today).length;
+ const current=tasks.filter(t=>due(t)===today).length;
+ const later=tasks.filter(t=>due(t)>today).length;
+ const groups=[['Overdue',late,'#b34432'],['Today',current,'#cd8923'],['Upcoming',later,'#386ab0'],['No date',tasks.length-late-current-later,'#80928e']];
+ return `<section class="report-strip"><div><div class="report-heading"><h3>Cash flow</h3><select aria-label="Cash flow period" id="cash-period"><option value="3">3 months</option><option selected value="6">6 months</option><option value="12">12 months</option></select></div>
+ <p class="tiny muted">Cleared, dated transactions · <b style="color:#007663">Income</b> / <b style="color:#a74829">Expenses</b></p>
+ <div id="cash-history">${cashHistory(6)}</div></div>
+ <div><h3>Task deadlines</h3><p class="tiny muted">${tasks.length} open</p>
+ <div class="due-bar">${groups.map(([,n,color])=>`<i style="background:${color};width:${100*n/(tasks.length||1)}%"></i>`).join('')}</div>
+ ${groups.map(([label,n,color])=>`<div class="due-line"><i style="background:${color}"></i>${label}<strong>${n}</strong></div>`).join('')}</div></section>`;
+}
+
 function renderOverview(){
   const tasks=state.records.filter(r=>r.kind==='task'&&!['offer','industry','business_tool','audit_log'].includes(r.data.recordType));
   const openTasks=tasks.filter(r=>isOpenStatus(r.data.status));
@@ -699,6 +864,7 @@ function renderOverview(){
   <div class="page-heading"><div><h2>Today</h2><p class="muted tiny">${escapeHtml(new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()))} · ${escapeHtml(state.business?.name||industry().label)}</p></div><span class="pill">${escapeHtml(role())}</span></div>
   ${canEdit()?`<div class="toolbar overview-quick-actions"><button class="button primary" data-overview-add="task">＋ Add task</button><button class="button" data-overview-add="finance">＋ Record income or expense</button><button class="button" data-overview-add="customer">＋ Add customer</button></div>`:''}
   <div class="grid overview-key-numbers">${stat('Open tasks',openTasks.length,'Still to do')}${stat('Actual revenue',moneyFmt(money.income),'Cleared income entered here')}${stat('Actual profit',moneyFmt(money.profit),'Cleared income minus expenses')}</div>
+  ${dashboardReport(openTasks,dueDate,today)}
   <div class="two-col" style="margin-top:16px">
    <section class="card"><div class="page-heading"><div><h3 style="margin:0">What needs attention</h3><p class="tiny muted">Open tasks, nearest due date first.</p></div><button class="button" data-goto="Projects & Tasks">All tasks</button></div>
     <div class="list">${focusTasks.map(r=>`<div class="list-item"><div><strong>${escapeHtml(r.data.title||'Untitled task')}</strong><small>${escapeHtml(r.data.status||'Not started')} · ${escapeHtml(r.data.priority||'Normal')}</small></div><div class="row-actions"><span class="pill ${dueDate(r)&&dueDate(r)<today?'red':''}">${escapeHtml(dueLabel(r))}</span><button class="button" data-overview-edit="${escapeHtml(r.id)}">Open</button></div></div>`).join('')||'<div class="empty">You’re clear. Add a task when something needs tracking.</div>'}</div>
@@ -710,6 +876,7 @@ function renderOverview(){
   <section class="card" style="margin-top:16px"><div class="page-heading"><div><h3 style="margin:0">Recent activity</h3><p class="tiny muted">The latest records added to this workspace.</p></div><button class="button" data-goto="Global Search">Find a record</button></div>
    <div class="list">${recent.map(r=>`<div class="list-item"><div><strong>${escapeHtml(r.data.title||r.data.recordTitle||r.data.name||'Untitled record')}</strong><small>${escapeHtml(r.kind)} · ${r.created_at?new Date(r.created_at).toLocaleDateString():'Recently added'}</small></div></div>`).join('')||'<div class="empty">Nothing here yet. Add a task, customer, or transaction to get started.</div>'}</div>
   </section>`;
+  $('cash-period').onchange=e=>{$('cash-history').innerHTML=cashHistory(Number(e.target.value))};
   bindGoto();
   $('page-content').querySelectorAll('[data-overview-add]').forEach(b=>b.addEventListener('click',()=>openRecordDialog(b.dataset.overviewAdd)));
   $('page-content').querySelectorAll('[data-overview-edit]').forEach(b=>b.addEventListener('click',()=>openRecordDialog('task',tasks.find(r=>r.id===b.dataset.overviewEdit))));
@@ -789,7 +956,7 @@ async function saveDialog(e){
  }catch(err){$('dialog-message').textContent=err.message||'The record could not be saved. Your entries are still in the form.'}
  finally{if(submit)submit.disabled=false}
 }
-async function addBusinessPage(){const name=prompt('Name for the new business page?');if(!name?.trim())return;const {data,error}=await state.supabase.from('businesses').insert({organization_id:state.organization.id,name:name.trim(),industry:state.business?.industry||'other'}).select().single();if(error)return toast(error.message);state.businesses.push(data);$('business-picker').innerHTML=state.businesses.map(b=>`<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');$('business-picker').value=data.id;state.business=data;await loadPageData();renderPage();toast('Business page created.') }
+async function addBusinessPage(){const name=await singleField('New business page','Page name');if(!name?.trim())return;const {data,error}=await state.supabase.from('businesses').insert({organization_id:state.organization.id,name:name.trim(),industry:state.business?.industry||'other'}).select().single();if(error)return toast(error.message);state.businesses.push(data);$('business-picker').innerHTML=state.businesses.map(b=>`<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');$('business-picker').value=data.id;state.business=data;await loadPageData();renderPage();toast('Business page created.') }
 async function deleteRecord(id){
  if(!canAdmin()||!confirm('Delete this record permanently?'))return;
  if(!state.organization?.id||!state.business?.id)return toast('Select a workspace before deleting records.');
@@ -815,7 +982,7 @@ async function renderSurveys(){
    (data||[]).forEach(r=>responseCount[r.survey_id]=(responseCount[r.survey_id]||0)+1);
   }catch(err){responseCountsAvailable=false;console.warn('Survey response counts unavailable:',err);toast('Surveys loaded, but response counts could not be retrieved.');}
  }
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>Surveys</h2><p class="muted tiny">${state.mode==='offline'?'Offline surveys are saved on this device only; public sharing requires Supabase online mode.':'Create surveys and share public links with respondents.'}</p></div>${can?'<button class="button primary" id="new-survey">＋ Create survey</button>':''}</div><div class="list">${surveys.map(s=>`<div class="card"><div class="page-heading" style="margin:0"><div><strong>${escapeHtml(s.title||'Untitled survey')}</strong><p class="tiny muted">${(s.questions||[]).length} questions · ${responseCountsAvailable?(responseCount[s.id]||0)+' responses':'response count unavailable'} · Created ${s.created_at?new Date(s.created_at).toLocaleDateString():'—'}</p></div><span class="pill ${s.status==='open'?'':'yellow'}">${escapeHtml(s.status||'draft')}</span></div><div class="row-actions" style="margin-top:13px">${s.status==='open'&&s.public_token?`<button class="button" data-copy="${escapeHtml(s.public_token)}">Copy public link</button>`:''}${can?`<button class="button" data-status="${escapeHtml(s.id)}" data-next="${s.status==='open'?'closed':s.status==='archived'?'draft':'open'}">${s.status==='open'?'Close':s.status==='archived'?'Restore':'Publish'}</button><button class="button" data-survey-results="${escapeHtml(s.id)}">Results</button><button class="button" data-manual="${escapeHtml(s.id)}">Add paper response</button>${s.status!=='archived'?`<button class="button" data-archive="${escapeHtml(s.id)}">Archive</button>`:''}<button class="button danger" data-survey-delete="${escapeHtml(s.id)}">Delete</button>`:''}</div></div>`).join('')||'<div class="empty card">No surveys yet. Create one to collect feedback.</div>'}</div>`;
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>Surveys</h2><p class="muted tiny">${state.mode==='offline'?'Offline surveys are saved on this device only; public sharing requires Supabase online mode.':'Create surveys and share public links with respondents.'}</p></div>${can?'<button class="button primary" id="new-survey">＋ Create survey</button>':''}</div><div id="survey-editor"></div><div class="list">${surveys.map(s=>`<div class="card"><div class="page-heading" style="margin:0"><div><strong>${escapeHtml(s.title||'Untitled survey')}</strong><p class="tiny muted">${(s.questions||[]).length} questions · ${responseCountsAvailable?(responseCount[s.id]||0)+' responses':'response count unavailable'} · Created ${s.created_at?new Date(s.created_at).toLocaleDateString():'—'}</p></div><span class="pill ${s.status==='open'?'':'yellow'}">${escapeHtml(s.status||'draft')}</span></div><div class="row-actions" style="margin-top:13px">${s.status==='open'&&s.public_token?`<button class="button" data-copy="${escapeHtml(s.public_token)}">Copy public link</button>`:''}${can?`<button class="button" data-status="${escapeHtml(s.id)}" data-next="${s.status==='open'?'closed':s.status==='archived'?'draft':'open'}">${s.status==='open'?'Close':s.status==='archived'?'Restore':'Publish'}</button><button class="button" data-survey-results="${escapeHtml(s.id)}">Results</button><button class="button" data-manual="${escapeHtml(s.id)}">Add paper response</button>${s.status!=='archived'?`<button class="button" data-archive="${escapeHtml(s.id)}">Archive</button>`:''}<button class="button danger" data-survey-delete="${escapeHtml(s.id)}">Delete</button>`:''}</div></div>`).join('')||'<div class="empty card">No surveys yet. Create one to collect feedback.</div>'}</div>`;
  $('new-survey')?.addEventListener('click',createSurvey);
  $('page-content').querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copySurveyLink(b.dataset.copy));
  $('page-content').querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>changeSurveyStatus(b.dataset.status,b.dataset.next));
@@ -828,24 +995,8 @@ async function createSurvey(){
  try{
   if(!canAdmin())return toast('Only workspace administrators can create surveys.');
   if(!state.supabase||!state.organization?.id||!state.business?.id)return toast('Open a business workspace before creating a survey.');
-  const title=prompt('Survey title?');if(title===null||!title.trim())return;
-  const raw=prompt('Enter one question per line.');if(raw===null||!raw.trim())return;
-  const questions=[];
-  for(const [i,text] of raw.split('\n').map(x=>x.trim()).filter(Boolean).entries()){
-   const typePrompt=prompt(`Question ${i+1} type: Short answer, Multiple choice, Dropdown, Rating, or Yes / No`,'Short answer');
-   if(typePrompt===null)return;
-   const type=typePrompt.trim();
-   if(!['Short answer','Multiple choice','Dropdown','Rating','Yes / No'].includes(type)){toast('Question type not recognized. Survey not created.');return;}
-   let options=[];
-   if(type==='Multiple choice'||type==='Dropdown'){
-    const optionText=prompt(`Options for question ${i+1}, separated by commas:`);
-    if(optionText===null)return;
-    options=optionText.split(',').map(x=>x.trim()).filter(Boolean);
-    if(options.length<2){toast('Multiple choice and dropdown questions need at least two options.');return;}
-   }
-   questions.push({id:String(i+1),text,type,options});
-  }
-  if(!questions.length)return toast('Add at least one question.');
+  const draft=await surveyDraft();if(!draft)return;
+  const {title,questions}=draft;
   const surveyPayload={organization_id:state.organization.id,business_id:state.business.id,title:title.trim(),description:'',questions,status:'draft',public_token:makeId()+makeId()};
   const {data,error}=await state.supabase.from('surveys').insert(surveyPayload).select('*').single();
   if(error)throw error;
@@ -876,7 +1027,7 @@ async function deleteSurvey(id){
   await loadPageData();await renderSurveys();toast('Survey and its responses deleted.');
  }catch(err){console.error('Survey deletion failed:',err);toast('Could not delete survey: '+(err?.message||'Unknown error'));}
 }
-async function copySurveyLink(token){const url=new URL(location.href);url.search='?survey='+encodeURIComponent(token);url.hash='';try{await navigator.clipboard.writeText(url.href);toast('Public survey link copied.')}catch{prompt('Copy this public survey link:',url.href)}}
+async function copySurveyLink(token){const url=new URL(location.href);url.search='?survey='+encodeURIComponent(token);url.hash='';try{await navigator.clipboard.writeText(url.href);toast('Public survey link copied.')}catch{await collectFields('Copy survey link','<label>Public link<input readonly></label>','Done',form=>{const input=form.querySelector('input');input.value=url.href;requestAnimationFrame(()=>input.select())},()=>true)}}
 async function showSurveyResults(id){
  try{
   const survey=state.surveys.find(s=>s.id===id);if(!survey)return toast('Survey not found.');
@@ -895,14 +1046,16 @@ async function manualResponse(id){
  try{
   const survey=state.surveys.find(s=>s.id===id&&s.organization_id===state.organization.id&&s.business_id===state.business.id);if(!survey)return toast('Survey not found in the active business.');
   const questions=Array.isArray(survey.questions)?survey.questions:[];if(!questions.length)return toast('This survey has no questions to answer.');
+  const responses=await collectFields('Record response — '+survey.title,questions.map((q,i)=>{
+   const label=(i+1)+'. '+q.text;
+   const choices=q.type==='Rating'?['1','2','3','4','5']:q.type==='Yes / No'?['Yes','No']:q.options;
+   return choices?.length?choiceField(label,choices.map(String)):'<label>'+escapeHtml(label)+'<textarea required maxlength="2000"></textarea></label>';
+  }).join(''),'Save response',()=>{},form=>Array.from(form.querySelectorAll('[required]'),field=>field.value.trim()),$('survey-editor'));
+  if(!responses)return;
   const answers=[];
   for(const [index,q] of questions.entries()){
    const type=String(q.type||'Short answer'),options=Array.isArray(q.options)?q.options.map(x=>String(x)):[];
-   let promptText=`${index+1}. ${q.text||'Question'}\n`;
-   if(type==='Multiple choice'||type==='Dropdown')promptText+=`Options: ${options.join(' / ')}\nEnter one option exactly (case-insensitive).`;
-   else if(type==='Rating')promptText+='Enter a whole-number rating from 1 to 5.';
-   else if(type==='Yes / No')promptText+='Enter Yes or No.';
-   let answer=prompt(promptText);if(answer===null)return;answer=String(answer).trim();
+   let answer=responses[index];
    if(!answer)return toast(`Question ${index+1} needs an answer. No response was saved.`);
    if(type==='Rating'&&(!/^[1-5]$/.test(answer)))return toast(`Question ${index+1} needs a whole-number rating from 1 to 5. No response was saved.`);
    if(type==='Yes / No'){const choice=answer.toLocaleLowerCase();if(!['yes','no'].includes(choice))return toast(`Question ${index+1} must be answered Yes or No. No response was saved.`);answer=choice==='yes'?'Yes':'No';}
@@ -1130,7 +1283,7 @@ function downloadCsv(name,rows){const csv=rows.map(r=>r.map(csvCell).join(',')).
 function downloadBlob(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function bindGoto(){document.querySelectorAll('#page-content [data-goto]').forEach(el=>el.addEventListener('click',e=>{const target=e.currentTarget.dataset.goto;document.querySelector(`#main-nav [data-page="${CSS.escape(target)}"]`)?.click()}))}
 
-async function changeMemberRole(id){if(!canAdmin()||state.mode!=='online')return;const member=state.memberships.find(m=>m.id===id);if(!member)return;if(member.role==='Owner'&&role()!=='Owner')return toast('Only the Owner can change the Owner membership.');const next=prompt('New role: Administrator, Employee, or Viewer. Ownership transfer is managed separately.',member.role);if(next===null)return;if(!['Administrator','Employee','Viewer'].includes(next))return toast('Choose Administrator, Employee, or Viewer. Ownership transfer is not enabled yet.');try{const {data,error}=await state.supabase.functions.invoke('manage-inner-account',{body:{action:'change_role',membership_id:id,role:next}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Role update failed.');await loadPageData();renderTeam();toast('Role updated.')}catch(err){toast(err.message||'Role update failed. Deploy the secure manage-inner-account function first.')}}
+async function changeMemberRole(id){if(!canAdmin()||state.mode!=='online')return;const member=state.memberships.find(m=>m.id===id);if(!member)return;if(member.role==='Owner'&&role()!=='Owner')return toast('Only the Owner can change the Owner membership.');const next=await singleField('Change member role','New role',['Administrator','Employee','Viewer'],member.role);if(next===null)return;if(!['Administrator','Employee','Viewer'].includes(next))return toast('Choose Administrator, Employee, or Viewer. Ownership transfer is not enabled yet.');try{const {data,error}=await state.supabase.functions.invoke('manage-inner-account',{body:{action:'change_role',membership_id:id,role:next}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Role update failed.');await loadPageData();renderTeam();toast('Role updated.')}catch(err){toast(err.message||'Role update failed. Deploy the secure manage-inner-account function first.')}}
 async function addExistingMember(){return toast('Use the secure email invitation form to add a person.');}
 function renderPriceComparison(){
  const fields=['Unit cost ($)','Price A ($)','Units at A','Price B ($)','Units at B'];
@@ -1442,6 +1595,7 @@ function renderReportsIntelligence(){
  $('reports-export').onclick=()=>downloadCsv('businessos-cross-module-snapshot.csv',[['Metric','Value'],['Recorded revenue',money.income],['Recorded expenses',money.expenses],['Recorded profit',money.profit],['Overdue work',overdue],['Outstanding invoices',outstanding],['High-scoring open risks',highRisks],['Surveys',state.surveys.length],...byKey.map(x=>[x.label,x.count])]);
 }
 function renderGlobalSearch(){
+ sectionMatches=null;
  const total=(state.records||[]).length+(state.surveys||[]).length;
  $('page-content').innerHTML=`<div class="page-heading"><div><h2>Global Search</h2><p class="muted tiny">Search records and surveys across this workspace, then jump directly to the relevant section.</p></div></div><div class="toolbar"><input id="global-search-input" placeholder="Search names, statuses, owners, dates, notes…" aria-label="Search all workspace records and surveys" style="max-width:560px;width:100%"><button type="button" class="button" id="global-search-clear">Clear</button><span id="global-search-count" class="tiny muted">${total} items available</span></div><div id="global-search-results" class="bt-list" aria-live="polite"><div class="bt-empty">Enter a keyword to search saved records and surveys.</div></div>`;
  const input=$('global-search-input'),host=$('global-search-results'),countLabel=$('global-search-count');
@@ -1456,7 +1610,7 @@ function renderGlobalSearch(){
  const label=r=>r._type==='survey'?(r.title||r.name||r.data?.title||'Untitled survey'):(r.data?.title||r.data?.name||r.data?.recordTitle||'Untitled record');
  function runSearch(){
   const terms=input.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  if(!terms.length){host.innerHTML='<div class="bt-empty">Enter a keyword to search saved records and surveys.</div>';countLabel.textContent=`${total} items available`;return;}
+  if(!terms.length){sectionMatches=null;const panel=document.querySelector('.section-report');if(panel)sectionReport(panel);host.innerHTML='<div class="bt-empty">Enter a keyword to search saved records and surveys.</div>';countLabel.textContent=`${total} items available`;return;}
   const items=[...(state.records||[]),...(state.surveys||[]).map(s=>({...s,_type:'survey'}))];
   const matches=items.map(r=>{
    const data=r.data||r, title=String(label(r)), searchable=[r.kind,r._type,title,...Object.entries(data).filter(([k,v])=>v!==null&&v!==undefined&&typeof v!=='object').map(([k,v])=>`${k} ${v}`)].join(' ').toLocaleLowerCase();
@@ -1465,7 +1619,9 @@ function renderGlobalSearch(){
    const updated=new Date(r.updated_at||r.created_at||0).getTime()||0;
    return {record:r,title,score,updated,summary:Object.entries(data).filter(([k,v])=>v!==null&&v!==undefined&&v!==''&&!['notes','recordType','toolKey'].includes(k)&&typeof v!=='object').slice(0,5).map(([k,v])=>`${k}: ${v}`).join(' · ')};
   }).filter(Boolean).sort((a,b)=>b.score-a.score||b.updated-a.updated);
-  countLabel.textContent=`${matches.length} matches`;
+  sectionMatches=matches.map(x=>({label:x.title,kind:x.record.kind||'Survey',day:x.record.created_at?.slice(0,10)}));
+  const panel=document.querySelector('.section-report');if(panel)sectionReport(panel);
+  countLabel.textContent=matches.length+' matches';
   host.innerHTML=matches.slice(0,100).map(x=>`<article class="bt-item"><div class="bt-item-head"><div><strong>${escapeHtml(x.title)}</strong><div class="bt-muted">${escapeHtml(x.record._type==='survey'?'Survey':x.record.kind||'Record')} · ${escapeHtml(x.record.data?.status||x.record.status||'Saved')}</div></div><button type="button" class="button" data-goto="${escapeHtml(destination(x.record))}">Open section</button></div>${x.summary?`<p class="bt-muted">${escapeHtml(x.summary)}</p>`:''}<small class="bt-muted">Updated ${x.updated?escapeHtml(new Date(x.updated).toLocaleString()):'Date unavailable'}</small></article>`).join('')||'<div class="bt-empty">No matching records or surveys found. Try fewer or different keywords.</div>';
   bindGoto();
  }
@@ -1485,6 +1641,7 @@ function renderAlertsReminders(){
    alerts.push({title:d.title||d.name||d.recordTitle||'Untitled item',type,due,status:d.status||'Open',kind:r.kind,urgency});
   }
  }
+ sectionAlerts=alerts;
  const rank={overdue:0,today:1,upcoming:2};alerts.sort((a,b)=>rank[a.urgency]-rank[b.urgency]||a.due.localeCompare(b.due)||a.title.localeCompare(b.title));
  const overdue=alerts.filter(a=>a.urgency==='overdue').length,todayCount=alerts.filter(a=>a.urgency==='today').length,upcoming=alerts.filter(a=>a.urgency==='upcoming').length;
  const rows=alerts.map(a=>{const label=a.urgency==='overdue'?'Overdue':a.urgency==='today'?'Due today':'Coming up';const color=a.urgency==='overdue'?'red':a.urgency==='today'?'yellow':'blue';return `<div class="list-item"><div><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(a.type)} · ${escapeHtml(a.status)} · ${escapeHtml(a.kind||'Record')}</small></div><span class="pill ${color}">${label} · ${escapeHtml(a.due)}</span></div>`}).join('');
@@ -1512,3 +1669,136 @@ function businessToolInsight(key,rows){
 }
 
 
+
+function updateSaleExample(){
+ const price=Number($('sale-price').value),net=price-550;
+ $('sale-total').textContent=moneyFmt(price);
+ $('sale-net').textContent=moneyFmt(net);
+ $('sale-label').textContent=net<0?'Loss before overhead':'Margin before overhead';
+ const example=$('sale-price').closest('.sale-example');
+ example.style.setProperty('--margin',net<0?'#b34030':'#078071');
+ $('sale-net').style.color='var(--margin)';
+ const parts=[480,70,Math.max(0,net)];
+ example.querySelectorAll('.due-bar i').forEach((bar,i)=>bar.style.width=100*parts[i]/Math.max(550,price)+'%');
+}
+$('sale-price').addEventListener('input',updateSaleExample);
+updateSaleExample();
+
+// Subsection reports use only the records loaded for the current workspace.
+function sectionSource(page){
+ const records=state.records||[],members=state.memberships||[];
+ const row=r=>({...r.data,day:(r.created_at||'').slice(0,10),label:r.data.title||r.data.name||r.data.recordTitle||r.kind,kind:r.data.recordType||r.kind});
+ const all=records.map(row),today=localDateISO();
+ const dated=d=>!d?'Undated':d<today?'Past':d===today?'Today':'Future';
+ const pick=(rows,a,b,title='Records added',c='day')=>({rows:rows.map(r=>({...r,weight:1,day:r[c]||'',month:(r[c]||'').slice(0,7)||'Undated'})),a,b,title});
+ const byKind=k=>records.filter(r=>r.kind===k).map(row);
+ const tasks=reviewRows('task').map(r=>({...r,label:r.title,due:dated(r.due_date||r.dueDate)}));
+ switch(page){
+ case 'Projects & Tasks':return pick(tasks,'priority','due');
+ case 'Business Management':return pick(byKind('legal').map(r=>({...r,expiryWindow:dated(r.expiry)})),'category','expiryWindow');
+ case 'Industry Workspace':return pick(industryRows().map(row),'recordTypeLabel','status');
+ case 'Customers':return pick(byKind('customer').map(r=>({...r,contactMethod:r.email&&r.phone?'Email and phone':r.email?'Email':r.phone?'Phone':'No contact details'})),'relationship','contactMethod','Contacts added');
+ case 'Appointments':return pick(byKind('appointment').map(r=>({...r,timeSlot:!r.time?'No time':r.time<'12:00'?'Morning':r.time<'17:00'?'Afternoon':'Evening'})),'status','timeSlot','Appointments by scheduled date','date');
+ case 'Money':return pick(byKind('finance'),'direction','status','Transaction count by date','date');
+ case 'Surveys':return pick((state.surveys||[]).map(s=>({label:s.title,status:s.status,questions:s.questions?.length||0,day:s.created_at?.slice(0,10)})),'status','questions','Surveys created');
+ case 'Team & Access':return pick(members.map(m=>({label:m.display_name||'Team member',role:m.role,account:m.user_id,day:m.created_at?.slice(0,10),memberId:m.id})),'role','month','People joined');
+ case 'Team Messages':
+ if(state.mode!=='online'||state.teamMessagesError)return null;
+ return pick((state.teamMessages||[]).map(m=>({label:members.find(x=>x.user_id===m.sender_user_id)?.display_name||'Team member',day:m.created_at?.slice(0,10),weekday:new Date(m.created_at).toLocaleDateString(undefined,{weekday:'long'})})),'label','weekday','Loaded messages');
+ case 'Audit Log':return pick(all.filter(r=>r.kind==='audit_log'),'action','entity','Logged changes');
+ case 'Business Tools':case 'Strategy Lab':{
+ const key=BUSINESS_TOOL_DEFS[state.toolTab]?state.toolTab:'operations';
+ const rows=businessToolRows(key).map(row);
+ const fields=BUSINESS_TOOL_DEFS[key].fields.filter(f=>f[2]==='select').map(f=>f[0]);
+ return pick(rows,fields[0]||'month',fields[1]||'label',BUSINESS_TOOL_DEFS[key].label+' added');
+ }
+ case 'Alerts & Reminders':return pick(sectionAlerts,'urgency','type','Due dates','due');
+ case 'Global Search':return pick(sectionMatches||[...all,...(state.surveys||[]).map(s=>({label:s.title,kind:'Survey',day:s.created_at?.slice(0,10),status:s.status}))],'kind','month','Searchable items added');
+ case 'Settings':return pick(all.map(r=>({...r,age:!r.day?'Unknown':(Date.now()-Date.parse(r.day))/86400000<30?'Last 30 days':'Older'})),'kind','age','Workspace inventory by creation date');
+ case 'Analytics':return pick(tasks,'status','priority','Tasks created');
+ case 'Reports & Intelligence':return pick(all.filter(r=>r.kind!=='audit_log'),'kind','month','Business records added');
+ case 'Overview':return pick(all.filter(r=>r.kind!=='audit_log'),'kind','month','Workspace activity');
+ default:return null;
+ }
+}
+let sectionAlerts=[],sectionMatches=null;
+function fieldCaption(key){
+ return ({label:'Name',role:'Role',account:'Account ID',day:'Date',month:'Month',due:'Due date',expiryWindow:'Expiry',recordTypeLabel:'Record type',kind:'Record type',questions:'Questions per survey'})[key]||key.replace(/([A-Z])/g,' $1').replace(/^./,x=>x.toUpperCase());
+}
+function sectionDirectory(rows,key){
+ const buckets=new Map();
+ for(const r of rows){
+  const value=String(r[key]??'Unspecified');
+  if(!buckets.has(value))buckets.set(value,[]);
+  buckets.get(value).push(r);
+ }
+ return [...buckets].map(([name,items])=>`<details><summary>${escapeHtml(name)} <small>${items.length}</small></summary>${items.map(r=>{
+ const info=Object.entries(r).filter(([k,v])=>!['memberId','weight','month','label','recordType','toolKey','public_token'].includes(k)&&typeof v!=='object'&&v!=null&&v!=='');
+ return `<details><summary>${escapeHtml(r.label||r.title||r.name||'Record')}</summary><dl>${info.map(([k,v])=>'<dt>'+escapeHtml(fieldCaption(k))+'</dt><dd>'+escapeHtml(v)+'</dd>').join('')}</dl>
+ ${r.memberId&&canAdmin()&&state.mode==='online'?'<button class="button" data-person="'+escapeHtml(r.memberId)+'">Change role</button>':''}</details>`;
+ }).join('')}</details>`).join('');
+}
+function sectionReport(panel){
+ const source=sectionSource(state.page);if(!source)return;
+ const {rows,a,b,title}=source;
+ panel.innerHTML=`<div class="report-title"><h2>${escapeHtml(title)}</h2><label>Chart history <select><option value="3">3 months</option><option value="6" selected>6 months</option><option value="12">12 months</option></select></label></div>
+ <div class="trend"></div><div class="splits">${distribution(rows,a,fieldCaption(a))}${distribution(rows,b,fieldCaption(b))}</div>
+ <div class="report-title"><h3>${state.page==='Team & Access'?'People by role':'Browse by '+fieldCaption(a).toLowerCase()} · ${rows.length}</h3><input type="search" aria-label="Filter directory" placeholder="Find a name or group"></div><div class="directory"></div>`;
+ const period=panel.querySelector('select'),filter=panel.querySelector('input');
+ function trend(){
+  const n=+period.value,now=new Date(),start=localDateISO(new Date(now.getFullYear(),now.getMonth()+1-n,1));
+  panel.querySelector('.trend').innerHTML=reviewTrend(rows,n,false)+'<p>Monthly counts from '+start+' through this month. Breakdowns below include all loaded dates.</p>';
+ }
+ function browse(){
+  const q=filter.value.toLowerCase().trim();
+  const list=panel.querySelector('.directory');
+  list.innerHTML=sectionDirectory(rows.filter(r=>[r.label,r.title,r[a]].some(x=>String(x??'').toLowerCase().includes(q))),a)||'<p>No matching entries.</p>';
+  if(q)list.querySelectorAll(':scope > details').forEach(d=>d.open=true);
+  list.querySelectorAll('[data-person]').forEach(btn=>btn.onclick=()=>changeMemberRole(btn.dataset.person));
+ }
+ period.onchange=trend;filter.oninput=browse;trend();browse();
+}
+
+function comparePlot(title,pairs,format=String){
+ const max=Math.max(1,...pairs.map(([,v])=>Math.abs(v)));
+ return '<figure><figcaption>'+escapeHtml(title)+'</figcaption>'+pairs.map(([k,v])=>`<div class="rank"><span>${escapeHtml(k)}</span><b>${format(v)}</b><i style="width:${100*Math.abs(v)/max}%;${v<0?'background:#ae392d':''}"></i></div>`).join('')+'</figure>';
+}
+function attachSectionReport(){
+ const page=$('page-content');
+ if(!page.children.length||page.querySelector('.section-report')||Object.hasOwn(reviewPages,state.page)||state.page==='AI Advisor')return;
+ const panel=document.createElement('section');panel.className='section-report';
+ if(state.page==='Price comparison'){
+  const form=$('price-options');if(!form)return;
+  function plot(){
+   if(!form.matches(':valid')){panel.textContent='Complete both options to compare.';return}
+   const [cost,a,n,b,m]=Array.from(form.querySelectorAll('[type=number]'),el=>el.valueAsNumber);
+   const pair=(x,y)=>[['A',x],['B',y]];
+   panel.innerHTML='<h2>Sales scenarios</h2><div class="splits">'+comparePlot('Sales',pair(a*n,b*m),moneyFmt)+comparePlot('Variable cost',pair(cost*n,cost*m),moneyFmt)+comparePlot('Contribution per unit',pair(a-cost,b-cost),moneyFmt)+comparePlot('Contribution before fixed costs',pair((a-cost)*n,(b-cost)*m),moneyFmt)+'</div><p>Red bars represent losses. Length shows the absolute amount.</p>';
+  }
+  form.addEventListener('input',plot);plot();
+ }else if(state.page==='Hiring Simulator'){
+  const g=hiringGame;
+  function hiring(role){
+   const people=HIRING_ROLES[role].candidates;
+   const scores=c=>role===g.role?g.interviews[c.name]||[]:[];
+   panel.innerHTML='<h2>Interview comparison</h2><p>'+escapeHtml(role)+' · Simulation only</p><div class="splits">'+comparePlot('Listed skills',people.map(c=>[c.name,c.skills.length]))+comparePlot('Questions scored',people.map(c=>[c.name,scores(c).length]))+comparePlot('Total points awarded',people.map(c=>[c.name,scores(c).reduce((a,b)=>a+Number(b),0)]))+'</div>'+people.map(c=>'<details><summary>'+escapeHtml(c.name)+'</summary><p>'+escapeHtml(c.experience)+'</p><details><summary>Qualifications</summary><p>'+escapeHtml(c.education)+' · '+escapeHtml(c.skills.join(', '))+'</p></details></details>').join('');
+  }
+  hiring(g.role);
+ }else sectionReport(panel);
+ if(!panel.childElementCount&&!panel.textContent)return;
+ page.append(panel);
+ panel.querySelector('.directory')?.setAttribute('aria-label','Grouped records');
+ const links=document.createElement('div');links.className='section-links';
+ const chapter=document.querySelector('#main-nav .active')?.closest('details');
+ const destinations=[['Charts',panel],['Directory',panel.querySelector('.directory')],['Invite a person',$('inner-invite-form')]];
+ links.innerHTML='<strong>'+escapeHtml(chapter?.querySelector('summary span')?.textContent||'Workspace')+'</strong>';
+ destinations.forEach(([label,target])=>{
+  if(!target)return;
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.onclick=()=>{target.scrollIntoView({block:'start'});target.setAttribute('tabindex','-1');target.focus({preventScroll:true})};
+  links.append(button);
+ });
+ page.prepend(links);
+}
+new MutationObserver(attachSectionReport).observe($('page-content'),{childList:true});
+attachSectionReport();
