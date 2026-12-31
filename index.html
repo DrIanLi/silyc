@@ -718,6 +718,60 @@ figure:nth-child(3n) .rank i{background:#168173}
 .intro-hero .sale-example{border-top-color:#b65a32;background-color:#f1f0e9}
 @container(max-width:680px){.register-body{grid-template-columns:minmax(0,1fr)}#record-index{max-height:230px}#inspector{border:0;border-top:2px solid #567786}.inspect-tabs button{padding-inline:9px}}
 @media print{#recent-pages,.finder,.register-controls{display:none}}
+</style><style>
+#app-view #recent-pages{display:flex;align-items:center;gap:10px;padding:12px 3%;font-size:13px;color:#536676;white-space:nowrap;background:#fff}
+#recent-pages a,.path-index a,.file-view a,#page-content td a{color:#20506b;text-underline-offset:3px}
+#main-nav .chapter-link{display:block;color:#b7d4e2;font-size:12px;padding:5px 18px;text-decoration:none}
+#main-nav .chapter-link:hover{text-decoration:underline}
+.sidebar-collapsed #main-nav .chapter-link{display:none}
+.path-index{max-width:950px}
+.path-index section{border-bottom:1px solid #b9c7cb;padding:15px 0}
+.path-index h2{margin:0 0 10px;font-size:20px}
+.path-index h2 a{text-decoration:none}
+.path-index section>a{display:block;padding:9px 0}
+.path-index a:hover{text-decoration:underline}
+#page-content .register-body{display:block}
+#record-index a{display:grid;grid-template-columns:2fr 1fr auto;align-items:center;gap:14px;padding:var(--pad) 12px;color:#214b61;border-top:1px solid #dae0e1;overflow-wrap:anywhere;text-decoration:none}
+#record-index a:hover{background:#eaf1f4}
+#record-index a strong{text-decoration:underline;text-underline-offset:3px}
+.file-view{max-width:790px;overflow-wrap:anywhere}
+.file-view h2{font-size:28px;margin:6px 0 18px}
+.file-view h3{border-bottom:1px solid #bdc9cd;padding:8px 0;margin-top:28px}
+.file-view dl{display:grid;grid-template-columns:30% 1fr;gap:12px}
+.file-view dd{margin:0}
+.file-view dt{color:#546877}
+.file-view p,.file-view dd{white-space:pre-wrap}
+#app-view #page-content.workspace-home .page-heading h2,#app-view #page-content.workspace-home .section-report h2{font:600 23px/1.3 "Segoe UI",sans-serif;letter-spacing:0}
+#page-content.workspace-home .history i{background:#366979}
+#page-content.workspace-home .section-report{border-top:1px solid #bfcbd0}
+@container(max-width:540px){#record-index a{grid-template-columns:1fr auto}#record-index a strong{grid-column:1/-1}}
+</style><style>
+#app-view #main-nav .chapter,#main-nav .desk-menu[hidden],#app-view .mobile-nav{display:none!important}
+#app-view #main-nav{display:block;flex:1 1 auto;min-height:0;overflow:auto;margin-top:5px}
+#main-nav .desk-menu a{display:flex;gap:13px;align-items:center;color:#d7e4e7;font:500 14px/1.4 "Segoe UI",sans-serif;text-decoration:none;padding:10px 12px;border-radius:4px;margin:2px 0}
+#main-nav .desk-menu svg{flex:none;color:#99bcc3}
+#main-nav .desk-menu a:hover{background:#23414c}
+#main-nav .desk-menu a[aria-current]{color:white;background:#345361}
+#main-nav .desk-menu a[aria-current] svg{color:#fff}
+#app-view.sidebar-collapsed .desk-menu span{display:none}
+#app-view.sidebar-collapsed .desk-menu a{justify-content:center;padding-inline:0}
+#app-view .sidebar .workspace-picker{background:transparent;border:0;padding:0;margin-bottom:4px}
+#app-view .sidebar .workspace-picker label{display:none}
+#app-view .sidebar #workspace-name{font-size:14px;margin-bottom:7px}
+#app-view .sidebar #business-picker{margin:0}
+#app-view .sidebar .finder{margin:6px 0}
+#page-content .path-index .sub-list{display:grid;margin:0 0 14px 5px;padding-left:18px;border-left:1px solid #b9c7cb}
+#page-content .path-index .sub-list a{padding:5px 0;font-size:14px;text-decoration:none}
+#page-content .path-index .sub-list a:hover{text-decoration:underline}
+#page-content .section-links{justify-content:flex-start}
+@media(max-width:760px){
+#app-view .mobile-nav{display:inline-flex!important}
+#app-view .sidebar{position:fixed;inset:0 auto 0 0;display:flex;flex-direction:column;width:min(276px,90vw);height:100dvh;overflow:auto;z-index:80}
+#app-view.sidebar-collapsed .sidebar{transform:translateX(-110%);visibility:hidden}
+#app-view #main-nav{flex-shrink:0}
+#app-view.app{grid-template-columns:minmax(0,1fr)}
+#app-view .main-area{width:100%;margin:0}
+}
 </style></head>
 <body>
   <main id="public-survey" class="public-wrap hidden"></main>
@@ -883,16 +937,16 @@ figure:nth-child(3n) .rank i{background:#168173}
 <button class="nav-item" data-page="Price comparison">Price comparison</button>
 <button class="nav-item" data-page="Expense analysis">Expense analysis</button>
 <button class="nav-item" data-page="Revenue analysis">Revenue analysis</button></details>
-<details class="chapter" ><summary title="Planning"><b>05</b><span>Planning</span></summary><button class="nav-item" data-page="Strategy Lab">Strategy Lab</button>
+<details class="chapter" ><summary title="Planning"><b>05</b><span>Planning</span></summary><button class="nav-item" data-page="Strategy Lab">Business planning</button>
 <button class="nav-item" data-page="Hiring Simulator">Hiring Simulator</button>
 <button class="nav-item" data-page="Analytics">Analytics</button>
-<button class="nav-item" data-page="AI Advisor">AI Advisor</button></details>
-<details class="chapter" ><summary title="People"><b>06</b><span>People</span></summary><button class="nav-item" data-page="Team & Access">Team &amp; Access</button>
+<button class="nav-item" data-page="AI Advisor">Business statistics</button></details>
+<details class="chapter" ><summary title="People"><b>06</b><span>People</span></summary><button class="nav-item" data-page="Team & Access">Staff directory</button>
 <button class="nav-item" data-page="Team Messages">Team Messages</button>
 <button class="nav-item" data-page="Team activity">Team activity</button>
 <button class="nav-item" data-page="Appointment trends">Appointment trends</button></details>
 <details class="chapter" ><summary title="Workspace"><b>07</b><span>Workspace</span></summary><button class="nav-item" data-page="Global Search">Global Search</button>
-<button class="nav-item" data-page="Reports & Intelligence">Reports &amp; Intelligence</button>
+<button class="nav-item" data-page="Reports & Intelligence">Business reports</button>
 <button class="nav-item" data-page="Audit Log">Audit Log</button>
 <button class="nav-item" data-page="Settings">Settings</button></details></nav>
       <div class="sidebar-bottom"><div id="user-label" class="tiny muted"></div><div id="role-label" class="role-chip"></div><button id="signout-button" class="button full" type="button">Sign out</button></div>
@@ -914,7 +968,7 @@ figure:nth-child(3n) .rank i{background:#168173}
   <dialog id="record-dialog"><form id="record-form" method="dialog"><div class="dialog-head"><h2 id="dialog-title">Add record</h2><button type="button" class="icon-button" id="dialog-close" aria-label="Close">×</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button type="button" class="button" id="dialog-cancel">Cancel</button><button class="button primary" id="dialog-save" type="submit">Save</button></div><p id="dialog-message" class="message"></p></form></dialog>
   <link rel="manifest" href="./manifest.webmanifest">
   <script src="./businessos-config.js"></script>
-  <script src="./businessos-app.js?v=studio-5" defer></script>
+  <script src="./businessos-app.js?v=desk-1" defer></script>
 </body></html>
 
 

@@ -373,7 +373,7 @@ $('setup-form').addEventListener('submit',async e=>{e.preventDefault();setMessag
 $('signout-button').addEventListener('click',async()=>{const {error}=await state.supabase.auth.signOut();if(error){toast(error.message||'Sign-out could not be completed.');return}state.user=null;state.membership=null;state.memberships=[];state.organization=null;state.businesses=[];state.business=null;state.records=[];state.surveys=[];state.teamMessages=[];state.teamMessagesError=null;state.teamMessagesLoading=false;state.aiConversation=[];offlineStore.sessionUserId=null;persistOfflineStore();showView('auth-view');setAuthMode(false)});
 $('refresh-button').addEventListener('click',()=>loadPageData().then(renderPage).catch(showError));
 $('business-picker').addEventListener('change',()=>{const selected=state.businesses.find(b=>b.id===$('business-picker').value);if(!selected){$('business-picker').value=state.business?.id||'';toast('Choose a business from the available list.');return}state.business=selected;state.records=[];state.surveys=[];state.aiConversation=[];$('page-content').innerHTML='<div class="notice">Loading this business…</div>';loadPageData().then(renderPage).catch(err=>{renderPage();showError(err)})});
- $('main-nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(!b)return;state.page=b.dataset.page;b.closest('details').open=true;if(state.page==='Strategy Lab')state.toolTab='strategy';else if(state.page==='Business Tools'&&state.toolTab==='strategy')state.toolTab='operations';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));loadPageData().then(renderPage).catch(showError)});
+ $('main-nav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)navigatePage(b.dataset.page)});
 $('dialog-close').onclick=$('dialog-cancel').onclick=()=> $('record-dialog').close();
 $('record-form').addEventListener('submit',saveDialog);
 
@@ -400,7 +400,7 @@ async function loadWorkspace(){
   $('workspace-name').textContent=org.name;$('user-label').textContent=state.membership.display_name||state.user.email;$('role-label').textContent=role();
   $('business-picker').innerHTML=state.businesses.map(b=>`<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');
   if(!state.business){state.records=[];state.surveys=[];$('page-content').innerHTML='<div class="notice">This workspace has no business page yet. Ask an Owner or Administrator to create one in Business Management.</div>';return}
-  await loadPageData();renderPage();$('sync-state').textContent=state.mode==='offline'?'Saved on this device':'Cloud synced';
+  readPath();await loadPageData();renderPage();$('sync-state').textContent=state.mode==='offline'?'Saved on this device':'Cloud synced';
 }
 async function loadPageData(){if(!state.business)return;const org=state.organization.id,biz=state.business.id;
   const [{data:records,error:rErr},{data:surveys,error:sErr}]=await Promise.all([
@@ -656,8 +656,8 @@ function renderReview(){
 }
 function renderAIAdvisor(){
  const m=moneyTotals(),tasks=reviewRows('task'),contacts=reviewRows('customer'),appointments=reviewRows('appointment');
- $('page-content').innerHTML=`<section class="analysis"><h2>AI Advisor · Workspace statistics</h2>
- <p>All recorded activity for this business. Financial totals include cleared transactions only.</p>
+ $('page-content').innerHTML=`<section class="analysis"><h2>Business statistics</h2>
+ <p>Financial totals include cleared transactions only.</p>
  <h3>${moneyFmt(m.profit)} profit · ${m.income?(100*m.profit/m.income).toFixed(1)+'% margin':'Margin unavailable'}</h3>
  <p>${moneyFmt(m.income)} income · ${moneyFmt(m.expenses)} expenses · ${moneyFmt(m.pending)} pending</p>
  <h3>Monthly cash flow</h3><p>Income in green, expenses in orange · Six months by transaction date</p>${cashHistory(6)}
@@ -668,6 +668,8 @@ function renderAIAdvisor(){
  <h3>Customers added each month</h3>${reviewTrend(contacts,6,false)}</section>`;
 }
 function renderPage(){
+  $('page-content').classList.toggle('workspace-home',state.page==='Overview'&&!['section','sections'].includes(route[0]));
+  if(renderPath())return;
   $('page-content').classList.toggle('editorial-page',state.page!=='Overview');
   const activeNav=document.querySelector(`#main-nav [data-page="${CSS.escape(state.page)}"]`);$('page-title').textContent=activeNav?.textContent?.trim()||state.page;$('page-eyebrow').textContent=state.business?.name?.toUpperCase()||'WORKSPACE';
   if(activeNav)activeNav.closest('details').open=true;
@@ -858,17 +860,18 @@ function renderOverview(){
   $('page-content').innerHTML=`
   <div class="page-heading"><div><h2>Today</h2><p class="muted tiny">${escapeHtml(new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()))} · ${escapeHtml(state.business?.name||industry().label)}</p></div><span class="pill">${escapeHtml(role())}</span></div>
   ${canEdit()?`<div class="toolbar overview-quick-actions"><button class="button primary" data-overview-add="task">＋ Add task</button><button class="button" data-overview-add="finance">＋ Record income or expense</button><button class="button" data-overview-add="customer">＋ Add customer</button></div>`:''}
-  <div class="grid overview-key-numbers">${stat('Open tasks',openTasks.length,'Still to do')}${stat('Actual revenue',moneyFmt(money.income),'Cleared income entered here')}${stat('Actual profit',moneyFmt(money.profit),'Cleared income minus expenses')}</div>
+  <div class="grid overview-key-numbers">${stat('Open tasks',openTasks.length,'Still to do')}${stat('Actual revenue',moneyFmt(money.income),'Cleared income')}${stat('Net profit',moneyFmt(money.profit),'Cleared income minus expenses')}</div>
+  ${queueSummary()}
   ${dashboardReport(openTasks,dueDate,today)}
   <div class="two-col" style="margin-top:16px">
-   <section class="card"><div class="page-heading"><div><h3 style="margin:0">What needs attention</h3><p class="tiny muted">Open tasks, nearest due date first.</p></div><button class="button" data-goto="Projects & Tasks">All tasks</button></div>
+   <section class="card"><div class="page-heading"><div><h3 style="margin:0">Open tasks</h3><p class="tiny muted">Sorted by due date.</p></div><button class="button" data-goto="Projects & Tasks">All tasks</button></div>
     <div class="list">${focusTasks.map(r=>`<div class="list-item"><div><strong>${escapeHtml(r.data.title||'Untitled task')}</strong><small>${escapeHtml(r.data.status||'Not started')} · ${escapeHtml(r.data.priority||'Normal')}</small></div><div class="row-actions"><span class="pill ${dueDate(r)&&dueDate(r)<today?'red':''}">${escapeHtml(dueLabel(r))}</span><button class="button" data-overview-edit="${escapeHtml(r.id)}">Open</button></div></div>`).join('')||'<div class="empty">You’re clear. Add a task when something needs tracking.</div>'}</div>
    </section>
-   <section class="card"><div class="page-heading"><div><h3 style="margin:0">Your operations</h3><p class="tiny muted">${escapeHtml(industry().label)} records</p></div><button class="button" data-goto="Industry Workspace">Open</button></div>
+   <section class="card"><div class="page-heading"><div><h3 style="margin:0">Operations</h3><p class="tiny muted">${escapeHtml(industry().label)} records</p></div><button class="button" data-goto="Industry Workspace">Open</button></div>
     <div class="list">${ops.slice(0,4).map(r=>`<div class="list-item"><div><strong>${escapeHtml(r.data.recordTitle||'Untitled')}</strong><small>${escapeHtml(r.data.recordTypeLabel||'Work item')} · ${escapeHtml(r.data.status||'Planned')}</small></div><span class="pill">${escapeHtml(r.data.dueDate||'No date')}</span></div>`).join('')||'<div class="empty">No operations records yet. Add one when you need an industry-specific register.</div>'}</div>
    </section>
   </div>
-  <section class="card" style="margin-top:16px"><div class="page-heading"><div><h3 style="margin:0">Recent activity</h3><p class="tiny muted">The latest records added to this workspace.</p></div><button class="button" data-goto="Global Search">Find a record</button></div>
+  <section class="card" style="margin-top:16px"><div class="page-heading"><div><h3 style="margin:0">Recent activity</h3><p class="tiny muted">Last four entries.</p></div><button class="button" data-goto="Global Search">Find a record</button></div>
    <div class="list">${recent.map(r=>`<div class="list-item"><div><strong>${escapeHtml(r.data.title||r.data.recordTitle||r.data.name||'Untitled record')}</strong><small>${escapeHtml(r.kind)} · ${r.created_at?new Date(r.created_at).toLocaleDateString():'Recently added'}</small></div></div>`).join('')||'<div class="empty">Nothing here yet. Add a task, customer, or transaction to get started.</div>'}</div>
   </section>`;
   $('cash-period').onchange=e=>{$('cash-history').innerHTML=cashHistory(Number(e.target.value))};
@@ -909,38 +912,106 @@ function renderIndustryWorkspace(){
  $('page-content').querySelectorAll('[data-industry-delete]').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.industryDelete));
  $('industry-search')?.addEventListener('input',e=>{const q=e.target.value.trim().toLocaleLowerCase();$('page-content').querySelectorAll('.table-wrap tbody tr').forEach(tr=>tr.classList.toggle('hidden',!tr.textContent.toLocaleLowerCase().includes(q))) });
 }
+
+// Each register has named work lists. Counts are calculated from the same
+// records and dates as the list so links never rely on cached totals.
+function workLists(kind){
+ const today=localDateISO(),next=new Date(),month=new Date();
+ next.setDate(next.getDate()+7);month.setDate(month.getDate()+30);
+ const weekEnd=localDateISO(next),monthEnd=localDateISO(month);
+ const due=d=>String(d.due_date||d.dueDate||'').slice(0,10);
+ const open=d=>isOpenStatus(d.status);
+ const between=(v,end)=>v>=today&&v<=end;
+ return ({
+ task:[
+ ['late','Overdue',d=>open(d)&&isValidDateOnly(due(d))&&due(d)<today],
+ ['today','Due today',d=>open(d)&&due(d)===today],
+ ['week','Next seven days',d=>open(d)&&due(d)>today&&due(d)<=weekEnd],
+ ['unscheduled','No due date',d=>open(d)&&!due(d)],
+ ['blocked','Blocked',d=>normalizeStatus(d.status)==='blocked']],
+ customer:[
+ ['leads','Sales leads',d=>normalizeStatus(d.relationship)==='lead'],
+ ['active','Active customers',d=>normalizeStatus(d.relationship)==='active'],
+ ['missing','Missing phone and email',d=>!String(d.email||'').trim()&&!String(d.phone||'').trim()],
+ ['inactive','Inactive customers',d=>normalizeStatus(d.relationship)==='inactive']],
+ appointment:[
+ ['today','Today',d=>open(d)&&d.date===today],
+ ['week','Next seven days',d=>open(d)&&d.date>today&&d.date<=weekEnd],
+ ['past','Past appointments still open',d=>open(d)&&isValidDateOnly(d.date)&&d.date<today],
+ ['unconfirmed','Awaiting confirmation',d=>normalizeStatus(d.status)==='scheduled'&&d.date>=today]],
+ legal:[
+ ['expired','Expired',d=>isValidDateOnly(d.expiry)&&d.expiry<today],
+ ['renew','Expires within 30 days',d=>between(d.expiry,monthEnd)],
+ ['undated','No expiry on file',d=>!d.expiry],
+ ['reference','Missing reference number',d=>!d.reference]]
+ })[kind]||[];
+}
+const registers={'Projects & Tasks':'task','Customers':'customer','Appointments':'appointment','Business Management':'legal'};
+function registerRows(kind){
+ return state.records.filter(r=>r.kind===kind&&!(kind==='task'&&['offer','industry','business_tool','audit_log'].includes(r.data.recordType)));
+}
+function queueLinks(page,kind){
+ const rows=registerRows(kind);
+ return workLists(kind).map(([key,label,test])=>pathLink(label+' ('+rows.filter(r=>test(r.data)).length+')',page,'list',key)).join('');
+}
+function workIndex(groups){
+ const headings=[['Work','Reports'],['Records and tools','Reports'],['Contacts and scheduling','Feedback and reports'],['Transactions and pricing','Financial reports'],['Planning','Results'],['Staff and messages','Reports'],['Search and settings','Reports and history']];
+ return '<div class="path-index">'+groups.map(group=>{
+  const i=sections.indexOf(group),links=Array.from(group.querySelectorAll('[data-page]'));
+  if(groups.length>1)return '<section><h2>'+pathLink(chapterTitle(group),'section',i)+'</h2></section>';
+  const reports=['Workload','Operations review','Surveys','Customer activity','Expense analysis','Revenue analysis','Analytics','AI Advisor','Team activity','Appointment trends','Reports & Intelligence','Audit Log'];
+  return headings[i].map((title,n)=>{
+   const pages=links.filter(b=>b.dataset.page!=='Overview'&&Number(reports.includes(b.dataset.page))===n);
+   return '<section><h2>'+title+'</h2>'+pages.map(b=>{
+    const page=b.dataset.page,kind=registers[page];
+    return pathLink(b.textContent.trim(),page)+(kind?'<div class="sub-list">'+queueLinks(page,kind)+'</div>':'');
+   }).join('')+'</section>';
+  }).join('');
+ }).join('')+'</div>';
+}
+function queueSummary(){
+ return '<section class="path-index"><section><h2>Due dates</h2>'+[
+ ['Projects & Tasks','late','Overdue tasks'],['Projects & Tasks','today','Tasks due today'],['Appointments','today','Appointments today'],['Business Management','renew','Documents expiring within 30 days']
+ ].map(([page,key,title])=>{
+ const kind=registers[page],check=workLists(kind).find(x=>x[0]===key)[2];
+ return pathLink(title+' ('+registerRows(kind).filter(r=>check(r.data)).length+')',page,'list',key);
+ }).join('')+'</section></section>';
+}
 function renderRecordPage(kind,customTitle){
  const config=Object.values(kinds).find(x=>x.kind===kind);
- const rows=state.records.filter(r=>r.kind===kind&&!(kind==='task'&&['offer','industry','business_tool','audit_log'].includes(r.data.recordType)));
+ const all=registerRows(kind);
+ const queue=route[1]==='list'&&workLists(kind).find(([key])=>key===route[2]);
+ const rows=queue?all.filter(r=>queue[2](r.data)):all;
+ if(queue){
+  const crumbs=$('recent-pages');
+  crumbs.append(' / ');
+  crumbs.insertAdjacentHTML('beforeend',pathLink(queue[1],state.page,'list',queue[0]));
+  $('page-title').textContent=queue[1];
+ }
  const [name, ...fields]=config.fields;
  const facet=fields.find(f=>f[0]===(kind==='customer'?'relationship':'status'))||fields[0];
- const label=r=>r.data[name[0]]||'Untitled';
+ const label=r=>String(r.data[name[0]]||'Untitled');
  const value=r=>String(r.data[facet[0]]||'Unspecified');
  const options=[...new Set(rows.map(value))].sort();
  const esc=escapeHtml;
- let current,tab='Details';
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>${esc(customTitle||config.title)}</h2><p class="muted tiny">${customTitle?'Keep entries administrative and avoid sensitive details.':state.mode==='offline'?'Saved on this device':'Shared workspace'}</p></div>
+ const positionKey=JSON.stringify([state.user?.id,state.business.id,state.page,queue?.[0]]);
+ if(route[1]==='record'||(queue&&route[3]==='record')){
+  const record=all.find(r=>String(r.id)===(queue?route[4]:route[2]));
+  if(record)return recordFile(record,config,kind);
+  route=[state.page];history.replaceState(null,'',pathFor(state.page));
+ }
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>${esc(queue?queue[1]:customTitle||config.title)}</h2><p class="muted tiny">${customTitle?'Omit confidential information.':state.mode==='offline'?'Saved on this device':'Shared workspace'}</p></div>
  <div class="row-actions">${kind==='legal'&&canAdmin()?'<button class="button" id="add-business-page">Add business page</button>':''}${canEdit()?'<button class="button primary" id="add-record">+ Add record</button>':''}</div></div>
+ <div class="section-links">${queue?pathLink('All records',state.page):pathLink('Work lists','section',sections.indexOf(pageLinks.find(b=>b.dataset.page===state.page).closest('.chapter')))} ${pathLink('Full register report',state.page,'report')}</div>
  <section class="register"><div class="register-controls"><input type="search" id="record-search" aria-label="Search all fields" placeholder="Search names, dates, notes…">
  <select id="record-group" aria-label="Filter by ${esc(facet[1])}"><option value="">All · ${esc(facet[1])}</option>${options.map(x=>'<option>'+esc(x)+'</option>').join('')}</select>
  <select id="record-order" aria-label="Sort records"><option value="recent">Recently updated</option><option value="name">Name A–Z</option><option value="old">Oldest first</option></select>
  <button id="record-clear" class="button">Reset</button></div>
- <div class="register-body"><div><div id="record-count"></div><div id="record-index"></div></div><article id="inspector"></article></div></section>`;
+ <div class="register-body"><div><div id="record-count"></div><div id="record-index"></div></div></div></section>`;
  $('add-record')?.addEventListener('click',()=>openRecordDialog(kind));
  $('add-business-page')?.addEventListener('click',addBusinessPage);
- const search=$('record-search'),group=$('record-group'),order=$('record-order'),index=$('record-index'),detail=$('inspector');
+ const search=$('record-search'),group=$('record-group'),order=$('record-order'),index=$('record-index');
  const date=d=>d?new Date(d).toLocaleDateString():'—';
- function inspect(r){
-  current=r;
-  if(!r){detail.innerHTML='<p>Select a record to inspect its details.</p>';return}
-  const content=tab==='Details'?fields.filter(f=>f[0]!=='notes').map(([key,title])=>[title,r.data[key]]):tab==='Notes'?[['Notes',r.data.notes||'No notes recorded.']]:[['Created',date(r.created_at)],['Last update',date(r.updated_at||r.created_at)],['Record ID',r.id]];
-  detail.innerHTML=`<small>${esc(value(r))}</small><h3>${esc(label(r))}</h3><div class="inspect-tabs">${['Details','Notes','History'].map(t=>'<button aria-pressed="'+(tab===t)+'">'+t+'</button>').join('')}</div>
-  <dl>${content.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v==null||v===''?'—':v)+'</dd>').join('')}</dl>
-  <div class="row-actions">${canEdit()?'<button class="button" data-modify>Edit record</button>':''}${canAdmin()?'<button class="button danger" data-remove>Delete</button>':''}</div>`;
-  detail.querySelectorAll('.inspect-tabs button').forEach(btn=>btn.onclick=()=>{tab=btn.textContent;inspect(r);detail.querySelector('[aria-pressed=true]').focus({preventScroll:true})});
-  detail.querySelector('[data-modify]')?.addEventListener('click',()=>openRecordDialog(kind,r));
-  detail.querySelector('[data-remove]')?.addEventListener('click',()=>deleteRecord(r.id));
- }
  function draw(){
   const terms=search.value.toLowerCase().trim().split(/\s+/);
   const visible=rows.filter(r=>{
@@ -949,17 +1020,17 @@ function renderRecordPage(kind,customTitle){
   });
   const when=r=>Date.parse(r.updated_at||r.created_at)||0;
   visible.sort((a,b)=>order.value==='name'?label(a).localeCompare(label(b)):order.value==='old'?when(a)-when(b):when(b)-when(a));
-  if(!visible.includes(current))current=visible[0];
+
   $('record-count').textContent=visible.length+' of '+rows.length+' records';
-  index.innerHTML=visible.map(r=>`<button aria-pressed="${r===current}"><strong>${esc(label(r))}</strong><small>${date(r.updated_at||r.created_at)}</small><span>${esc(value(r))}</span></button>`).join('')||'<p>No records to show.</p>';
-  index.querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{
-   index.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');btn.setAttribute('aria-pressed','true');tab='Details';inspect(visible[i]);
-   if(detail.clientWidth===detail.parentElement.clientWidth)detail.scrollIntoView({block:'nearest'});
-  });
-  inspect(current);
+  index.innerHTML=visible.map(r=>'<a href="'+esc(pathFor(state.page,...(queue?['list',queue[0]]:[]),'record',r.id))+'"><strong>'+esc(label(r))+'</strong><span>'+esc(value(r))+'</span><small>'+date(r.updated_at||r.created_at)+'</small></a>').join('')||'<p>No records to show.</p>';
+  listPositions.set(positionKey,[search.value,group.value,order.value,index.scrollTop]);
  }
  search.oninput=group.onchange=order.onchange=draw;
- $('record-clear').onclick=()=>{search.value=group.value='';order.selectedIndex=0;draw()};draw();
+ $('record-clear').onclick=()=>{search.value=group.value='';order.selectedIndex=0;draw()};
+ const saved=listPositions.get(positionKey);
+ if(saved){search.value=saved[0];group.value=saved[1];if(group.selectedIndex<0)group.selectedIndex=0;order.value=saved[2]}
+ draw();if(saved)index.scrollTop=saved[3];
+ index.onscroll=()=>{if(index.isConnected)listPositions.get(positionKey)[3]=index.scrollTop};
 }
 function openRecordDialog(kind,record=null){if(!canEdit())return toast('Your role is read-only.');const config=Object.values(kinds).find(x=>x.kind===kind);if(kind==='industry')config.fields=industry().fields;state.editing={kind,record};$('dialog-title').textContent=record?'Edit record':config.title||'Add record';$('dialog-message').textContent='';$('dialog-fields').innerHTML=config.fields.map(([key,label,type='text',opts=''])=>{const val=record?.data?.[key]??'';if(type==='textarea')return `<label>${label}<textarea name="${key}" rows="3">${escapeHtml(val)}</textarea></label>`;if(type==='select')return `<label>${label}<select name="${key}">${opts.split(',').map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select></label>`;return `<label>${label}<input name="${key}" type="${type}" ${type==='number'?'min="0" step="0.01"':''} value="${escapeHtml(val)}" ${key==='amount'?'required':''}></label>`}).join('');$('record-dialog').showModal()}
 function isValidDateOnly(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const date=new Date(`${value}T00:00:00.000Z`);return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value}
@@ -1113,10 +1184,10 @@ async function manualResponse(id){
 }
 async function renderTeam(){
  const can=canAdmin();
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>People & Inner Accounts</h2><p class="muted tiny">Each Inner Account belongs to one real person. Every person signs in independently with their own email and password. Their company role controls what they can access.</p></div></div>
- <div class="notice">The Main Account represents the company and manages its team. Each person has their own individual Inner Account; never share passwords. Invitations are sent by a secure Supabase Edge Function when configured. Offline mode cannot create secure shared accounts.</div>
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>Staff directory</h2><p class="muted tiny">Select a name to review access.</p></div></div>
+
  ${state.mode==='offline'?'<div class="notice" role="status">Team management is unavailable offline. Connect the configured Supabase project to invite people and manage secure roles.</div>':''}
- <div class="table-wrap" style="margin-top:15px"><table><thead><tr><th>Person</th><th>Account ID</th><th>Role</th><th>Joined</th>${can?'<th>Actions</th>':''}</tr></thead><tbody>${state.memberships.map(m=>`<tr><td>${escapeHtml(m.display_name||'Team member')}</td><td>${escapeHtml(m.user_id)}</td><td><span class="pill">${escapeHtml(m.role)}</span></td><td>${m.created_at?new Date(m.created_at).toLocaleDateString():'—'}</td>${can?`<td><button class="button" type="button" data-member-role="${m.id}">Change role</button></td>`:''}</tr>`).join('')||'<tr><td colspan="5">No people have been added yet.</td></tr>'}</tbody></table></div>
+ <div class="table-wrap" style="margin-top:15px"><table><thead><tr><th>Person</th><th>Account ID</th><th>Role</th><th>Joined</th>${can?'<th>Actions</th>':''}</tr></thead><tbody>${state.memberships.map(m=>`<tr><td>${pathLink(m.display_name||'Team member','Team & Access','member',m.id)}</td><td>${escapeHtml(m.user_id)}</td><td><span class="pill">${escapeHtml(m.role)}</span></td><td>${m.created_at?new Date(m.created_at).toLocaleDateString():'—'}</td>${can?`<td><button class="button" type="button" data-member-role="${m.id}">Change role</button></td>`:''}</tr>`).join('')||'<tr><td colspan="5">No people have been added yet.</td></tr>'}</tbody></table></div>
  ${can&&state.mode==='online'?`<div class="card" style="max-width:720px;margin-top:16px"><h3 style="margin-top:0">Invite a person</h3><p class="tiny muted">They receive an email invitation, create or activate their own sign-in, and join this company with the role you select.</p><form id="inner-invite-form"><div class="form-grid"><div><label for="inner-invite-name">Person’s name</label><input id="inner-invite-name" name="display_name" maxlength="100" required autocomplete="name"></div><div><label for="inner-invite-email">Their email address</label><input id="inner-invite-email" name="email" type="email" maxlength="254" required autocomplete="email"></div><div><label for="inner-invite-role">Company role</label><select id="inner-invite-role" name="role"><option>Employee</option><option>Viewer</option><option>Administrator</option></select></div></div><button class="button primary" id="inner-invite-submit" type="submit" style="margin-top:12px">Send invitation</button><p id="inner-invite-message" class="message" aria-live="polite"></p></form></div>`:''}
  <p class="tiny muted" style="margin-top:12px">Roles: Owner manages the company; Administrator manages workspace operations and team access; Employee can work with permitted records; Viewer has read-only access. Server-side database policies must enforce these permissions.</p>`;
  $('inner-invite-form')?.addEventListener('submit',sendInnerAccountInvite);
@@ -1151,11 +1222,11 @@ async function loadTeamMessages(){
 function renderTeamMessages(){
  const host=$('page-content');
  if(state.mode!=='online'){
-  host.innerHTML=`<div class="page-heading"><div><h2>Team Messages</h2><p class="muted tiny">A shared conversation space for everyone in this workspace.</p></div></div><div class="notice">Team messaging needs an online workspace. Offline messages cannot be delivered to teammates, so nothing will be saved as if it had been sent.</div>`;
+  host.innerHTML=`<div class="page-heading"><div><h2>Team Messages</h2><p class="muted tiny">All members can read this channel.</p></div></div><div class="notice">Team messaging needs an online workspace. Offline messages cannot be delivered to teammates, so nothing will be saved as if it had been sent.</div>`;
   return;
  }
  if(state.teamMessagesError){
-  host.innerHTML=`<div class="page-heading"><div><h2>Team Messages</h2><p class="muted tiny">A shared conversation space for everyone in this workspace.</p></div><button type="button" class="button" id="team-messages-retry">Try again</button></div><div class="notice"><strong>Team messaging is not ready yet.</strong><br>Check that the new SQL migration <code>20261223010000_add_team_messages.sql</code> has been applied and that the signed-in member has access.<p class="tiny muted" style="margin-bottom:0">Database response: ${escapeHtml(state.teamMessagesError)}</p></div>`;
+  host.innerHTML=`<div class="page-heading"><div><h2>Team Messages</h2><p class="muted tiny">All members can read this channel.</p></div><button type="button" class="button" id="team-messages-retry">Try again</button></div><div class="notice"><strong>Team messaging is not ready yet.</strong><br>Check that the new SQL migration <code>20261223010000_add_team_messages.sql</code> has been applied and that the signed-in member has access.<p class="tiny muted" style="margin-bottom:0">Database response: ${escapeHtml(state.teamMessagesError)}</p></div>`;
   $('team-messages-retry')?.addEventListener('click',async()=>{await loadTeamMessages();renderTeamMessages()});
   return;
  }
@@ -1168,7 +1239,7 @@ function renderTeamMessages(){
   const body=escapeHtml(message.body||'').replace(/\r?\n/g,'<br>');
   return `<article class="team-message${mine?' is-own':''}"><div class="team-message-meta"><strong>${escapeHtml(sender)}</strong><time datetime="${escapeHtml(message.created_at||'')}">${escapeHtml(timestamp)}</time></div><div class="team-message-body">${body}</div></article>`;
  }).join('');
- host.innerHTML=`<div class="page-heading"><div><h2>Team Messages</h2><p class="muted tiny">One shared channel for your workspace team. Messages are visible to all workspace members.</p></div><button type="button" class="button" id="team-messages-refresh">Refresh</button></div>
+ host.innerHTML=`<div class="page-heading"><div><h2>Team Messages</h2><p class="muted tiny">All members can read this channel.</p></div><button type="button" class="button" id="team-messages-refresh">Refresh</button></div>
  <div class="team-message-panel"><div class="team-message-list" id="team-message-list" aria-live="polite">${messages||'<div class="empty">No messages yet. Start the team conversation.</div>'}</div>
  <form id="team-message-form" class="team-message-compose"><label class="team-message-label" for="team-message-input">Write a message to your team</label><textarea id="team-message-input" rows="3" maxlength="4000" placeholder="Share an update, ask a question, or coordinate work…" required></textarea><div class="team-message-compose-bottom"><span class="tiny muted">Up to 4,000 characters. Avoid passwords and sensitive client details.</span><button class="button primary" id="team-message-send" type="submit">Send message</button></div><p id="team-message-status" class="message" role="status" aria-live="polite"></p></form></div>`;
  const list=$('team-message-list');
@@ -1325,7 +1396,7 @@ function downloadCsv(name,rows){const csv=rows.map(r=>r.map(csvCell).join(',')).
 function downloadBlob(name,blob){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function bindGoto(){document.querySelectorAll('#page-content [data-goto]').forEach(el=>el.addEventListener('click',e=>{const target=e.currentTarget.dataset.goto;document.querySelector(`#main-nav [data-page="${CSS.escape(target)}"]`)?.click()}))}
 
-async function changeMemberRole(id){if(!canAdmin()||state.mode!=='online')return;const member=state.memberships.find(m=>m.id===id);if(!member)return;if(member.role==='Owner'&&role()!=='Owner')return toast('Only the Owner can change the Owner membership.');const next=await singleField('Change member role','New role',['Administrator','Employee','Viewer'],member.role);if(next===null)return;if(!['Administrator','Employee','Viewer'].includes(next))return toast('Choose Administrator, Employee, or Viewer. Ownership transfer is not enabled yet.');try{const {data,error}=await state.supabase.functions.invoke('manage-inner-account',{body:{action:'change_role',membership_id:id,role:next}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Role update failed.');await loadPageData();renderTeam();toast('Role updated.')}catch(err){toast(err.message||'Role update failed. Deploy the secure manage-inner-account function first.')}}
+async function changeMemberRole(id){if(!canAdmin()||state.mode!=='online')return;const member=state.memberships.find(m=>m.id===id);if(!member)return;if(member.role==='Owner'&&role()!=='Owner')return toast('Only the Owner can change the Owner membership.');const next=await singleField('Change member role','New role',['Administrator','Employee','Viewer'],member.role);if(next===null)return;if(!['Administrator','Employee','Viewer'].includes(next))return toast('Choose Administrator, Employee, or Viewer. Ownership transfer is not enabled yet.');try{const {data,error}=await state.supabase.functions.invoke('manage-inner-account',{body:{action:'change_role',membership_id:id,role:next}});if(error)throw error;if(!data?.success)throw new Error(data?.error||'Role update failed.');await loadPageData();renderPage();toast('Role updated.')}catch(err){toast(err.message||'Role update failed. Deploy the secure manage-inner-account function first.')}}
 async function addExistingMember(){return toast('Use the secure email invitation form to add a person.');}
 function renderPriceComparison(){
  const fields=['Unit cost ($)','Price A ($)','Units at A','Price B ($)','Units at B'];
@@ -1556,7 +1627,7 @@ const BUSINESS_TOOL_DEFS = {
 function businessToolRows(key){return state.records.filter(r=>r.kind==='task'&&r.data?.recordType==='business_tool'&&r.data?.toolKey===key)}
 function renderBusinessTools(){
  const keys=Object.keys(BUSINESS_TOOL_DEFS),active=BUSINESS_TOOL_DEFS[state.toolTab]?state.toolTab:'operations',def=BUSINESS_TOOL_DEFS[active],rows=businessToolRows(active);
- const tabButtons=keys.map(k=>`<button type="button" class="button ${k===active?'primary':''}" data-tool-tab="${k}">${escapeHtml(BUSINESS_TOOL_DEFS[k].label)}</button>`).join('');
+
  const total=keys.reduce((n,k)=>n+businessToolRows(k).length,0);
  const finance=moneyTotals();
  const insight=businessToolInsight(active,rows);
@@ -1564,15 +1635,15 @@ function renderBusinessTools(){
  .bt-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.bt-tabs .button{font-size:12px;padding:8px 11px}
  .bt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:14px 0}.bt-field{display:flex;flex-direction:column;gap:5px;margin:10px 0}.bt-field input,.bt-field select,.bt-field textarea{width:100%;padding:10px;border:1px solid var(--border,#d9dee7);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}.bt-field textarea{min-height:72px;resize:vertical}.bt-list{display:grid;gap:10px;margin-top:14px}.bt-item{border:1px solid var(--border,#e1e5eb);border-radius:10px;padding:13px;background:var(--card,#fff)}.bt-item-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.bt-item p{margin:6px 0;white-space:pre-wrap}.bt-muted{font-size:12px;color:var(--muted,#687386)}.bt-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}.bt-actions .button{font-size:12px;padding:6px 9px}.bt-empty{padding:24px;text-align:center;color:var(--muted,#687386);border:1px dashed var(--border,#d9dee7);border-radius:10px}
  </style>
- <div class="page-heading"><div><h2>${active==='strategy'?'Strategy Lab':'Business Tools'}</h2><p class="muted tiny">Connected operational tools. Insights are calculated from records entered in this workspace.</p></div><span class="pill">${total} tool records</span></div>
+ <div class="page-heading"><div><h2>${active==='strategy'?'Strategy Lab':'Business Tools'}</h2><p class="muted tiny"></p></div><span class="pill">${total} tool records</span></div>
  <div class="grid">${stat('Actual revenue',moneyFmt(finance.income),'From existing Money records')}${stat('Actual expenses',moneyFmt(finance.expenses),'From existing Money records')}${stat('Actual profit',moneyFmt(finance.profit),'Revenue minus expenses')}${stat('Business tool records',String(total),'Across all modules')}</div>
- <div class="bt-tabs" aria-label="Business tool modules">${tabButtons}</div>
- ${insight?`<div class="card" style="margin-bottom:12px"><strong>Live module insights</strong><p class="muted tiny" style="margin:6px 0 0">${escapeHtml(insight)}</p></div>`:''}
+
+ ${insight?`<div class="card" style="margin-bottom:12px"><strong>Summary</strong><p class="muted tiny" style="margin:6px 0 0">${escapeHtml(insight)}</p></div>`:''}
  <section class="card"><div class="page-heading"><div><h2>${escapeHtml(def.label)}</h2><p class="muted tiny">${escapeHtml(def.desc)}</p></div><div class="row-actions">${active==='strategy'?'<button type="button" class="button" id="strategy-random">Choose random scenario</button>':''}${canEdit()?'<button type="button" class="button primary" id="bt-add">＋ Add record</button>':''}</div></div>
  <div class="toolbar"><input id="bt-search" placeholder="Search this module…" aria-label="Search this module"><span class="tiny muted">${rows.length} records</span></div>
  <div id="bt-form-host"></div><div class="bt-list" id="bt-list">${rows.map(r=>businessToolCard(r,def)).join('')||'<div class="bt-empty">No records yet. Add your first record to start using this module.</div>'}</div>
  <div class="row-actions" style="margin-top:14px"><button type="button" class="button" id="bt-export">Export module CSV</button></div></section>`;
- $('page-content').querySelectorAll('[data-tool-tab]').forEach(b=>b.addEventListener('click',()=>{state.toolTab=b.dataset.toolTab;renderBusinessTools()}));
+
  $('bt-add')?.addEventListener('click',()=>showBusinessToolForm(active,null));
  $('strategy-random')?.addEventListener('click',()=>{const scenarios=BUSINESS_TOOL_DEFS.strategy.fields.find(f=>f[0]==='scenario')[3].split(',');const choice=scenarios[Math.floor(Math.random()*scenarios.length)];showBusinessToolForm('strategy',null,{scenario:choice});});
  $('bt-search')?.addEventListener('input',e=>{const q=e.target.value.toLowerCase();$('bt-list').querySelectorAll('.bt-item').forEach(el=>el.classList.toggle('hidden',!el.textContent.toLowerCase().includes(q)))});
@@ -1629,7 +1700,7 @@ function renderReportsIntelligence(){
  const overdue=tasks.filter(r=>{const due=String(r.data?.dueDate||r.data?.due_date||'');return isOpenStatus(r.data?.status)&&isValidDateOnly(due)&&due<localDateISO()}).length;
  const invoiceRows=businessToolRows('invoices'),outstanding=invoiceRows.filter(r=>isOpenStatus(r.data.status)).reduce((n,r)=>n+Math.max(0,Number(r.data.amount||0)-Number(r.data.paidAmount||0)),0);
  const riskRows=businessToolRows('risk'),highRisks=riskRows.filter(r=>Number(r.data.likelihood||0)*Number(r.data.impact||0)>=15&&isOpenStatus(r.data.status)).length;
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>Reports &amp; Intelligence</h2><p class="muted tiny">A cross-module snapshot calculated from this workspace’s saved records. Missing data is not estimated.</p></div><button class="button" id="reports-export">Export snapshot CSV</button></div>
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>Business reports</h2><p class="muted tiny">Totals exclude missing entries.</p></div><button class="button" id="reports-export">Export CSV</button></div>
  <div class="grid">${stat('Recorded revenue',moneyFmt(money.income),'Cleared income transactions')}${stat('Recorded expenses',moneyFmt(money.expenses),'Cleared expense transactions')}${stat('Recorded profit',moneyFmt(money.profit),'Revenue less expenses')}${stat('Overdue work',String(overdue),'Based on dated open tasks')}</div>
  <div class="grid" style="margin-top:12px">${stat('Outstanding invoices',moneyFmt(outstanding),'Entered invoices only')}${stat('High-scoring open risks',String(highRisks),'Likelihood × impact ≥ 15')}${stat('Surveys',String(state.surveys.length),'Created in this workspace')}${stat('Business tool records',String(tools.length),'Across connected modules')}</div>
  <section class="card" style="margin-top:16px"><h3 style="margin-top:0">Module activity</h3><div class="table-wrap"><table><thead><tr><th>Module</th><th>Saved records</th></tr></thead><tbody>${byKey.map(x=>`<tr><td>${escapeHtml(x.label)}</td><td>${x.count}</td></tr>`).join('')||'<tr><td colspan="2" class="empty">No module records have been entered yet.</td></tr>'}</tbody></table></div></section>
@@ -1639,7 +1710,7 @@ function renderReportsIntelligence(){
 function renderGlobalSearch(){
  sectionMatches=null;
  const total=(state.records||[]).length+(state.surveys||[]).length;
- $('page-content').innerHTML=`<div class="page-heading"><div><h2>Global Search</h2><p class="muted tiny">Search records and surveys across this workspace, then jump directly to the relevant section.</p></div></div><div class="toolbar"><input id="global-search-input" placeholder="Search names, statuses, owners, dates, notes…" aria-label="Search all workspace records and surveys" style="max-width:560px;width:100%"><button type="button" class="button" id="global-search-clear">Clear</button><span id="global-search-count" class="tiny muted">${total} items available</span></div><div id="global-search-results" class="bt-list" aria-live="polite"><div class="bt-empty">Enter a keyword to search saved records and surveys.</div></div>`;
+ $('page-content').innerHTML=`<div class="page-heading"><div><h2>Global Search</h2><p class="muted tiny">Search by name, reference, or keyword.</p></div></div><div class="toolbar"><input id="global-search-input" placeholder="Search names, statuses, owners, dates, notes…" aria-label="Search all workspace records and surveys" style="max-width:560px;width:100%"><button type="button" class="button" id="global-search-clear">Clear</button><span id="global-search-count" class="tiny muted">${total} items available</span></div><div id="global-search-results" class="bt-list" aria-live="polite"><div class="bt-empty">Enter a keyword to search saved records and surveys.</div></div>`;
  const input=$('global-search-input'),host=$('global-search-results'),countLabel=$('global-search-count');
  const destination=r=>{
   if(r._type==='survey')return 'Surveys';
@@ -1794,7 +1865,7 @@ function sectionReport(panel){
  function browse(){
   const q=filter.value.toLowerCase().trim();
   const list=panel.querySelector('.directory');
-  list.innerHTML=sectionDirectory(rows.filter(r=>[r.label,r.title,r[a]].some(x=>String(x??'').toLowerCase().includes(q))),a)||'<p>No matching entries.</p>';
+  list.innerHTML=sectionDirectory(rows.filter(r=>[r.label,r.title,r[a]].some(x=>String(x??'').toLowerCase().includes(q))),a)||'<p>No entries found.</p>';
   if(q)list.querySelectorAll(':scope > details').forEach(d=>d.open=true);
   list.querySelectorAll('[data-person]').forEach(btn=>btn.onclick=()=>changeMemberRole(btn.dataset.person));
  }
@@ -1807,6 +1878,7 @@ function comparePlot(title,pairs,format=String){
 }
 function attachSectionReport(){
  const page=$('page-content');
+ if(page.querySelector('.file-view,.path-index,.register'))return;
  if(!page.children.length||page.querySelector('.section-report')||Object.hasOwn(reviewPages,state.page)||state.page==='AI Advisor')return;
  const panel=document.createElement('section');panel.className='section-report';
  if(state.page==='Price comparison'){
@@ -1831,9 +1903,9 @@ function attachSectionReport(){
  page.append(panel);
  panel.querySelector('.directory')?.setAttribute('aria-label','Grouped records');
  const links=document.createElement('div');links.className='section-links';
- const chapter=document.querySelector('#main-nav .active')?.closest('details');
- const destinations=[['Charts',panel],['Directory',panel.querySelector('.directory')],['Invite a person',$('inner-invite-form')]];
- links.innerHTML='<strong>'+escapeHtml(chapter?.querySelector('summary span')?.textContent||'Workspace')+'</strong>';
+
+ const destinations=[['Report',panel],['Browse records',panel.querySelector('.directory')],['Invite a person',$('inner-invite-form')]];
+
  destinations.forEach(([label,target])=>{
   if(!target)return;
   const button=document.createElement('button');button.type='button';button.textContent=label;
@@ -1848,47 +1920,146 @@ attachSectionReport();
 (function workspaceNavigation(){
  const app=$('app-view'),nav=$('main-nav'),finder=$('page-find'),recent=$('recent-pages');
  const links=[...nav.querySelectorAll('[data-page]')];
- const visited=[];
- let original=null;
+ recent.setAttribute('aria-label','Breadcrumb');
+ const groups=Array.from(nav.querySelectorAll('details'));
+ const menu=document.createElement('div'),results=document.createElement('div');
+ menu.className='desk-menu';results.className='desk-menu';results.hidden=true;
+ nav.append(menu,results);
+ const icons=[
+ 'M3 10L12 3l9 7v11H3z M9 21v-8h6v8',
+ 'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',
+ 'M3 6h18v14H3z M8 6V3h8v3 M3 11h18M10 11v2h4v-2',
+ 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
+ 'M2 5h20v14H2z M2 9h20M6 15h4',
+ 'M3 20h18M5 16V9m7 7V4m7 12v-5',
+ 'M11 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M2 20a6 6 0 0 1 12 0M15 4a3 3 0 0 1 0 6m1 4q5 0 5 6',
+ 'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4'];
+ const names=['Today','Tasks','Operations','Customers','Finance','Planning','People','Workspace'];
+ groups.forEach(g=>g.hidden=true);
+ menu.innerHTML=names.map((name,i)=>`<a href="${i?'#/section/'+(i-1):'#/Overview'}" title="${name}" aria-label="${name}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[i]}"/></svg><span>${name}</span></a>`).join('');
  function find(){
   const q=finder.value.trim().toLowerCase();
-  if(q&&!original)original=[...nav.querySelectorAll('details[open]')];
-  for(const group of nav.querySelectorAll('details')){
-   const buttons=[...group.querySelectorAll('[data-page]')];
-   for(const b of buttons){
-    const text=[group.querySelector('summary').textContent,b.dataset.page,b.textContent].join(' ').toLowerCase();
-    b.hidden=!!q&&!q.split(/\s+/).every(t=>text.includes(t));
-   }
-   group.hidden=buttons.every(b=>b.hidden);
-   if(q)group.open=!group.hidden;
-   else if(original)group.open=original.includes(group)||!!group.querySelector('.active');
+  menu.hidden=!!q;results.hidden=!q;results.replaceChildren();
+  if(q)for(const b of links){
+   const text=[b.dataset.page,b.textContent,b.closest('details').querySelector('summary span').textContent].join(' ').toLowerCase();
+   if(!q.split(/\s+/).every(t=>text.includes(t)))continue;
+   const link=document.createElement('a');
+   link.href='#/'+encodeURIComponent(b.dataset.page);
+   link.textContent=b.textContent.trim();results.append(link);
   }
-  if(!q)original=null;
-  $('page-find-empty').hidden=links.some(b=>!b.hidden);
+  $('page-find-empty').hidden=!q||!!results.childElementCount;
  }
  finder.oninput=find;
  finder.onkeydown=e=>{
   if(e.key==='Escape'){finder.value='';find();finder.blur()}
-  if(e.key==='Enter'){e.preventDefault();links.find(b=>!b.hidden)?.click()}
+  if(e.key==='Enter'&&finder.value.trim()){e.preventDefault();results.firstElementChild?.click()}
  };
- nav.addEventListener('click',e=>{if(e.target.closest('[data-page]')){finder.value='';find()}});
- function track(){
-  if(!links.some(b=>b.dataset.page===state.page))return;
-  const old=visited.indexOf(state.page);if(old!==-1)visited.splice(old,1);
-  visited.unshift(state.page);visited.length=Math.min(5,visited.length);
-  recent.replaceChildren();
-  for(const key of visited){
-   const link=links.find(b=>b.dataset.page===key);
-   const button=document.createElement('button');
-   button.textContent=link.textContent.trim();button.type='button';
-   if(key===state.page)button.setAttribute('aria-current','page');
-   else button.onclick=()=>link.click();
-   recent.append(button);
-  }
- }
- new MutationObserver(track).observe($('page-title'),{childList:true});track();
+ nav.addEventListener('click',e=>{
+  if(!e.target.closest('a,[data-page]'))return;
+  finder.value='';find();
+  if(matchMedia('(max-width:760px)').matches&&!app.classList.contains('sidebar-collapsed'))$('sidebar-toggle').click();
+ });
+ const mobileMenu=document.createElement('button');
+ mobileMenu.textContent='Menu';mobileMenu.className='button mobile-nav';mobileMenu.type='button';
+ mobileMenu.onclick=()=>$('sidebar-toggle').click();
+ app.querySelector('.topbar').prepend(mobileMenu);
+ if(matchMedia('(max-width:760px)').matches&&!app.classList.contains('sidebar-collapsed'))$('sidebar-toggle').click();
  const compact=$('compact-view');
  function density(on){app.classList.toggle('compact-view',on);compact.setAttribute('aria-pressed',String(on))}
  try{density(localStorage.getItem('bos-density')==='compact')}catch{density(false)}
  compact.onclick=()=>{density(!app.classList.contains('compact-view'));try{localStorage.setItem('bos-density',app.classList.contains('compact-view')?'compact':'normal')}catch{}};
 })();
+
+// Hash paths keep deep links compatible with static hosting and survey links.
+const sections=Array.from(document.querySelectorAll('#main-nav .chapter'));
+const pageLinks=Array.from(document.querySelectorAll('#main-nav [data-page]'));
+const pathFor=(...parts)=>'#/'+parts.map(encodeURIComponent).join('/');
+const pathLink=(label,...parts)=>'<a href="'+escapeHtml(pathFor(...parts))+'">'+escapeHtml(label)+'</a>';
+const listPositions=new Map();
+let route=[],routeVersion=0;
+function readPath(){
+ try{route=location.hash.startsWith('#/')?location.hash.slice(2).split('/').map(decodeURIComponent):[]}catch{route=[]}
+ const page=pageLinks.find(b=>b.dataset.page===route[0]);
+ if(page)state.page=page.dataset.page;
+ else if(!['sections','section'].includes(route[0])){route=[];state.page='Overview'}
+}
+async function followPath(){
+ if(!state.business||$('app-view').classList.contains('hidden'))return;
+ const ticket=++routeVersion;
+ readPath();
+ if(!['sections','section'].includes(route[0]))await loadPageData();
+ if(ticket!==routeVersion)return;
+ await renderPage();
+ if(ticket!==routeVersion)return;
+ $('page-content').scrollIntoView({block:'start'});
+ window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',()=>followPath().catch(showError));
+function navigatePage(page){
+ const next=pathFor(page);
+ if(location.hash===next)followPath().catch(showError);
+ else location.hash=next;
+}
+function chapterTitle(group){return group===sections[0]?'Tasks':group.querySelector('summary span').textContent}
+function renderPath(){
+ const home=route[0]==='sections',hub=route[0]==='section';
+ const active=pageLinks.find(b=>b.dataset.page===state.page);
+ const group=hub?sections[Number(route[1])]:active?.closest('.chapter');
+ const current=home?-1:!hub&&state.page==='Overview'?0:sections.indexOf(group)+1;
+ document.querySelectorAll('#main-nav .desk-menu:first-of-type a').forEach((a,i)=>{
+  if(i===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+ });
+ const crumbs=[pathLink('Sections','sections')];
+ pageLinks.forEach(b=>b.classList.toggle('active',!hub&&!home&&b===active));
+ if(group&&!home&&current!==0){
+  group.open=true;
+  crumbs.push(pathLink(chapterTitle(group),'section',sections.indexOf(group)));
+ }
+ if(!home&&!hub&&active)crumbs.push(pathLink(active.textContent.trim(),state.page));
+ $('recent-pages').innerHTML=crumbs.join(' / ');
+ if(home||hub){
+  const groups=hub&&group?[group]:sections;
+  $('page-title').textContent=hub&&group?chapterTitle(group):'Workspace';
+  $('page-content').innerHTML=workIndex(groups);
+  return true;
+ }
+ if(route[0]!==state.page)route=[];
+ if(route[1]==='report'&&registers[state.page]){
+  trail('Register report');
+  $('page-title').textContent=active.textContent.trim()+' report';
+  $('page-content').innerHTML='<section class="section-report"></section>';
+  sectionReport($('page-content').firstElementChild);return true;
+ }
+ if(state.page==='Business Tools'){
+  const key=route[1];
+  if(!Object.hasOwn(BUSINESS_TOOL_DEFS,key)){
+   $('page-content').innerHTML='<div class="path-index">'+Object.entries(BUSINESS_TOOL_DEFS).map(([k,d])=>'<section><h2>'+pathLink(d.label,state.page,k)+'</h2><p>'+escapeHtml(d.desc)+'</p><small>'+businessToolRows(k).length+' records</small></section>').join('')+'</div>';
+   return true;
+  }
+  state.toolTab=key;trail(BUSINESS_TOOL_DEFS[key].label);
+ }
+ if(state.page==='Team & Access'&&route[1]==='member'){
+  const m=state.memberships.find(x=>String(x.id)===route[2]);
+  if(!m){$('page-content').textContent='This person is unavailable.';return true}
+  const name=m.display_name||'Team member';trail(name);
+  $('page-content').innerHTML='<article class="file-view"><h2>'+escapeHtml(name)+'</h2><h3>Account details</h3><dl><dt>Role</dt><dd>'+escapeHtml(m.role)+'</dd><dt>Joined</dt><dd>'+escapeHtml(m.created_at?new Date(m.created_at).toLocaleDateString():'—')+'</dd><dt>Account ID</dt><dd>'+escapeHtml(m.user_id)+'</dd></dl>'+(canAdmin()&&state.mode==='online'?'<button class="button" id="profile-role">Change role</button>':'')+'</article>';
+  $('profile-role')?.addEventListener('click',()=>changeMemberRole(m.id));return true;
+ }
+ return false;
+}
+function trail(name){
+ $('recent-pages').append(' / ',String(name));
+}
+function recordFile(r,config,kind){
+ const name=r.data[config.fields[0][0]]||'Untitled';
+ trail(name);
+ const fields=config.fields.slice(1).filter(([key])=>key!=='notes');
+ const date=v=>v?new Date(v).toLocaleString():'—';
+ $('page-content').innerHTML=`<article class="file-view"><h2>${escapeHtml(name)}</h2>
+ <div class="row-actions">${canEdit()?'<button class="button primary" id="file-edit">Edit record</button>':''}${canAdmin()?'<button class="button danger" id="file-delete">Delete</button>':''}</div>
+ <h3>Details</h3><dl>${fields.map(([key,title])=>'<dt>'+escapeHtml(title)+'</dt><dd>'+escapeHtml(r.data[key]??'—')+'</dd>').join('')}</dl>
+ <h3>Notes</h3><p>${escapeHtml(r.data.notes||'No notes recorded.')}</p>
+ <h3>Record history</h3><dl><dt>Created</dt><dd>${date(r.created_at)}</dd><dt>Last updated</dt><dd>${date(r.updated_at||r.created_at)}</dd><dt>Record ID</dt><dd>${escapeHtml(r.id)}</dd></dl></article>`;
+ $('file-edit')?.addEventListener('click',()=>openRecordDialog(kind,r));
+ $('file-delete')?.addEventListener('click',()=>deleteRecord(r.id));
+}
