@@ -407,6 +407,7 @@ async function loadPageData(){if(!state.business)return;const org=state.organiza
     state.supabase.from('records').select('*').eq('organization_id',org).eq('business_id',biz).order('created_at',{ascending:false}),
     state.supabase.from('surveys').select('*').eq('organization_id',org).eq('business_id',biz).order('created_at',{ascending:false})
   ]);
+  if(org!==state.organization?.id||biz!==state.business?.id)return;
   if(rErr)throw rErr;if(sErr)throw sErr;state.records=records||[];state.surveys=surveys||[];
   if(state.page==='Team & Access'||state.page==='Team Messages'){const {data,error}=await state.supabase.from('memberships').select('*').eq('organization_id',org).order('created_at');if(error)throw error;state.memberships=data||[]}
   if(state.page==='Team Messages')await loadTeamMessages();
@@ -1001,7 +1002,7 @@ function renderRecordPage(kind,customTitle){
   route=[state.page];history.replaceState(null,'',pathFor(state.page));
  }
  $('page-content').innerHTML=`<div class="page-heading"><div><h2>${esc(queue?queue[1]:customTitle||config.title)}</h2><p class="muted tiny">${customTitle?'Omit confidential information.':state.mode==='offline'?'Saved on this device':'Shared workspace'}</p></div>
- <div class="row-actions">${kind==='legal'&&canAdmin()?'<button class="button" id="add-business-page">Add business page</button>':''}${canEdit()?'<button class="button primary" id="add-record">+ Add record</button>':''}</div></div>
+ <div class="row-actions">${kind==='legal'&&canAdmin()?'<button class="button" id="add-business-page">Add business page</button>':''}${canEdit()?'<button class="button primary" id="add-record">+ Add '+recordNames[kind]+'</button>':''}</div></div>
  <div class="section-links">${queue?pathLink('All records',state.page):pathLink('Work lists','section',sections.indexOf(pageLinks.find(b=>b.dataset.page===state.page).closest('.chapter')))} ${pathLink('Full register report',state.page,'report')}</div>
  <section class="register"><div class="register-controls"><input type="search" id="record-search" aria-label="Search all fields" placeholder="Search names, dates, notes…">
  <select id="record-group" aria-label="Filter by ${esc(facet[1])}"><option value="">All · ${esc(facet[1])}</option>${options.map(x=>'<option>'+esc(x)+'</option>').join('')}</select>
@@ -1032,10 +1033,51 @@ function renderRecordPage(kind,customTitle){
  draw();if(saved)index.scrollTop=saved[3];
  index.onscroll=()=>{if(index.isConnected)listPositions.get(positionKey)[3]=index.scrollTop};
 }
-function openRecordDialog(kind,record=null){if(!canEdit())return toast('Your role is read-only.');const config=Object.values(kinds).find(x=>x.kind===kind);if(kind==='industry')config.fields=industry().fields;state.editing={kind,record};$('dialog-title').textContent=record?'Edit record':config.title||'Add record';$('dialog-message').textContent='';$('dialog-fields').innerHTML=config.fields.map(([key,label,type='text',opts=''])=>{const val=record?.data?.[key]??'';if(type==='textarea')return `<label>${label}<textarea name="${key}" rows="3">${escapeHtml(val)}</textarea></label>`;if(type==='select')return `<label>${label}<select name="${key}">${opts.split(',').map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select></label>`;return `<label>${label}<input name="${key}" type="${type}" ${type==='number'?'min="0" step="0.01"':''} value="${escapeHtml(val)}" ${key==='amount'?'required':''}></label>`}).join('');$('record-dialog').showModal()}
+const recordNames={task:'task or project',customer:'contact',appointment:'appointment',finance:'transaction',offer:'forecast',industry:'work item',legal:'business record'};
+const requiredByKind={task:['title'],customer:['name'],appointment:['title'],finance:['title','amount'],offer:['title'],industry:['recordTitle'],legal:['name'],business_tool:['title']};
+function guideEntry(form,kind,editing,heading){
+ const submit=form.querySelector('[type=submit]');
+ const name=recordNames[kind]||'record';
+ if(form.id==='record-form')$('dialog-title').textContent=(editing?'Edit ':'Add ')+name;
+ submit.textContent=editing?'Save changes':'Save '+name;
+ const note=document.createElement('p');
+ note.className='tiny entry-destination';
+ note.textContent=(state.business.name||'Current business')+' · '+heading+' · '+(state.mode==='offline'?'This browser only':'Cloud workspace');
+ form.querySelector('.entry-destination')?.remove();
+ form.querySelector('#dialog-fields,.bt-grid').before(note);
+ const feedback=form.querySelector('.message');
+ feedback.setAttribute('role','alert');
+ form.oninput=()=>{feedback.textContent=''};
+ for(const field of form.querySelectorAll('input,textarea,select')){
+  if(requiredByKind[kind]?.includes(field.name)){
+   field.required=true;
+   const mark=document.createElement('small');mark.textContent=' (required)';
+   field.before(mark);
+  }
+  if(field.type==='text'&&field.maxLength<0)field.maxLength=250;
+  field.oninvalid=()=>{feedback.textContent=field.validationMessage};
+ }
+}
+function savedNotice(saved,kind,stale){
+ const d=saved.data;
+ const name=d.title||d.recordTitle||d.name||'Record';
+ const page=Object.keys(registers).find(k=>registers[k]===kind);
+ const wrapper=document.createElement('div');wrapper.className='list-item save-receipt';
+ wrapper.setAttribute('role','status');
+ const line=document.createElement('span');
+ line.textContent=name+' saved '+(state.mode==='offline'?'in this browser':'to the cloud')+'.';
+ if(stale)line.textContent+=' Refresh to update the rest of the list.';
+ wrapper.append(line);
+ if(page){
+  const link=document.createElement('a');link.href=pathFor(page,'record',saved.id);link.textContent='View record';wrapper.append(link);
+ }
+ const close=document.createElement('button');close.className='button';close.type='button';close.textContent='Dismiss';close.onclick=()=>wrapper.remove();wrapper.append(close);
+ $('page-content').prepend(wrapper);
+ wrapper.scrollIntoView({block:'nearest'});
+}
+function openRecordDialog(kind,record=null){if(!canEdit())return toast('Your role is read-only.');const config=Object.values(kinds).find(x=>x.kind===kind);if(kind==='industry')config.fields=industry().fields;state.editing={kind,record,business:state.business.id};$('dialog-title').textContent=record?'Edit record':config.title||'Add record';$('dialog-message').textContent='';$('dialog-fields').innerHTML=config.fields.map(([key,label,type='text',opts=''])=>{const val=record?.data?.[key]??'';if(type==='textarea')return `<label>${label}<textarea name="${key}" rows="3">${escapeHtml(val)}</textarea></label>`;if(type==='select')return `<label>${label}<select name="${key}">${opts.split(',').map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select></label>`;return `<label>${label}<input name="${key}" type="${type}" ${type==='number'?'min="0" step="0.01"':''} value="${escapeHtml(val)}" ${key==='amount'?'required':''}></label>`}).join('');guideEntry($('record-form'),kind,record,config.title);$('record-dialog').showModal();$('dialog-fields').querySelector('[required]')?.focus()}
 function isValidDateOnly(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;const date=new Date(`${value}T00:00:00.000Z`);return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value}
 function validateRecordData(kind,fields,data){
- const requiredByKind={task:['title'],customer:['name'],appointment:['title'],finance:['title','amount'],offer:['title'],industry:['recordTitle'],legal:['name']};
  for(const key of requiredByKind[kind]||[]){if(String(data[key]??'').trim()==='')return `Please complete the ${fields.find(f=>f[0]===key)?.[1]||key} field.`}
  for(const [key,label,type] of fields){const value=data[key];if(value===undefined||value==='')continue;
   if(type==='number'){const n=Number(value);if(!Number.isFinite(n)||n<0)return `${label} must be a valid number that is zero or greater.`}
@@ -1046,8 +1088,47 @@ function validateRecordData(kind,fields,data){
  }
  return '';
 }
+// Keep a confirmed write separate from the follow-up read.
+async function commitRecord(payload,record){
+ const table=state.supabase.from('records');
+ const query=record?table.update(payload).eq('id',record.id).eq('organization_id',payload.organization_id).eq('business_id',payload.business_id):table.insert(payload);
+ const {data,error}=await query.select('*').single();
+ if(error)throw error;
+ if(!data?.id)throw Error('Save could not be confirmed. Check the register before retrying.');
+ return data;
+}
+async function finishRecord(saved,record,title,kind){
+ const sameBusiness=()=>state.business?.id===saved.business_id&&state.organization?.id===saved.organization_id;
+ if(!sameBusiness())return;
+ const originalPage=state.page,originalHash=location.hash;
+ const merge=()=>{state.records=[saved,...state.records.filter(r=>r.id!==saved.id)]};
+ merge();
+ const {data}=saved;
+ await writeAudit(record?'Updated':'Created',title,data.title||data.name||data.recordTitle||'record');
+ if(!sameBusiness())return;
+ let stale=false;
+ try{await loadPageData()}catch(err){stale=true;console.warn('Record saved, refresh failed',err)}
+ if(!sameBusiness())return;
+ if(!state.records.some(r=>r.id===saved.id))stale=true;
+ if(stale)merge();
+ if(state.page===originalPage&&location.hash===originalHash){
+  if(registers[state.page]===kind){
+   const list=route[1]==='list'&&workLists(kind).find(([key])=>key===route[2]);
+   const key=list&&list[2](data)?list[0]:null;
+   listPositions.delete(JSON.stringify([state.user?.id,state.business.id,state.page,key]));
+   if(list&&!key){
+    route=[state.page];history.replaceState(null,'',pathFor(state.page));
+   }
+  }
+  await renderPage();
+  if(state.page===originalPage&&sameBusiness())savedNotice(saved,kind,stale);
+ }
+ toast(stale?'Saved. Other records could not be refreshed. Use Refresh to try again.':state.mode==='offline'?'Saved on this device.':'Saved to cloud.');
+}
+
 async function saveDialog(e){
- e.preventDefault();if(!state.editing)return;
+ e.preventDefault();if(!state.editing||$('dialog-save').disabled)return;
+ if(state.editing.business!==state.business?.id)return $('dialog-message').textContent='Business changed. Reopen the form in the correct business.';
  if(!state.organization?.id||!state.business?.id)return $('dialog-message').textContent='Select a workspace before saving.';
  if(!canEdit())return $('dialog-message').textContent='Your role is read-only.';
  const {kind,record}=state.editing,config=Object.values(kinds).find(x=>x.kind===kind);
@@ -1055,19 +1136,27 @@ async function saveDialog(e){
  const fields=kind==='industry'?industry().fields:config.fields,data={};
  for(const [key] of fields)data[key]=$('dialog-fields').querySelector(`[name="${key}"]`)?.value?.trim()||'';
  if(kind==='offer')data.recordType='offer';if(kind==='industry')data.recordType='industry';
- const validation=validateRecordData(kind,fields,data);if(validation){$('dialog-message').textContent=validation;return}
+ const validation=validateRecordData(kind,fields,data);if(validation){
+  $('dialog-message').textContent=validation;
+  const key=requiredByKind[kind]?.find(k=>!data[k])||fields.find(([,label])=>validation.includes(label))?.[0];
+  const input=$('record-form').elements.namedItem(key);
+  if(input){input.focus();input.setCustomValidity(validation);input.reportValidity();input.oninput=()=>input.setCustomValidity('')}
+  return;
+ }
  const payload={organization_id:state.organization.id,business_id:state.business.id,kind:config.storageKind||kind,data,updated_at:new Date().toISOString()};
- const submit=$('record-form')?.querySelector('[type="submit"]');if(submit)submit.disabled=true;
- try{
-  let result;
-  if(record){result=await state.supabase.from('records').update(payload).eq('id',record.id).eq('organization_id',state.organization.id).eq('business_id',state.business.id).select('id').single()}
-  else result=await state.supabase.from('records').insert(payload);
-  if(result.error)throw result.error;
-  $('record-dialog').close();
-  await writeAudit(record?'Updated':'Created',config.title||kind,data.title||data.name||data.recordTitle||'record');
-  await loadPageData();renderPage();toast(state.mode==='offline'?'Saved on this device.':'Saved to cloud.');
- }catch(err){$('dialog-message').textContent=err.message||'The record could not be saved. Your entries are still in the form.'}
- finally{if(submit)submit.disabled=false}
+ const submit=$('record-form')?.querySelector('[type="submit"]');const idle=submit.textContent;submit.disabled=true;submit.textContent='Saving…';
+ let saved;
+ const editing=state.editing;
+ try{saved=await commitRecord(payload,record)}
+ catch(err){
+  const msg=err.message||'Unable to save. Check your connection.';
+  if(state.editing===editing&&$('record-dialog').open)$('dialog-message').textContent=msg;
+  else toast(msg);
+  return;
+ }finally{submit.disabled=false;submit.textContent=idle}
+ if(state.editing===editing){$('record-dialog').close();state.editing=null}
+ try{await finishRecord(saved,record,config.title||kind,kind)}
+ catch(err){console.error(err);toast('Saved. Refresh to see the latest records.')}
 }
 async function addBusinessPage(){const name=await singleField('New business page','Page name');if(!name?.trim())return;const {data,error}=await state.supabase.from('businesses').insert({organization_id:state.organization.id,name:name.trim(),industry:state.business?.industry||'other'}).select().single();if(error)return toast(error.message);state.businesses.push(data);$('business-picker').innerHTML=state.businesses.map(b=>`<option value="${b.id}">${escapeHtml(b.name)}</option>`).join('');$('business-picker').value=data.id;state.business=data;await loadPageData();renderPage();toast('Business page created.') }
 async function deleteRecord(id){
@@ -1508,6 +1597,7 @@ window.addEventListener('unhandledrejection', (event) => {
  toggle?.addEventListener('click',()=>{
    app.classList.toggle('sidebar-collapsed');
    const collapsed=app.classList.contains('sidebar-collapsed');
+   if(collapsed){$('page-find').value='';$('page-find').dispatchEvent(new Event('input'))}
    toggle.textContent=collapsed?'›':'‹';
    toggle.setAttribute('aria-label',collapsed?'Expand menu':'Collapse menu');
    toggle.title=collapsed?'Expand menu':'Collapse menu';
@@ -1662,9 +1752,10 @@ function showBusinessToolForm(key,record,preset={}){
   return `<label class="bt-field"><span>${escapeHtml(label)}</span>${control}</label>`;
  }).join('');
  host.innerHTML=`<form id="bt-form" class="card" style="margin:12px 0"><h3>${record?'Edit':'Add'} ${escapeHtml(def.label)} record</h3><div class="bt-grid">${fields}</div><div class="row-actions"><button type="submit" class="button primary">Save record</button><button type="button" class="button" id="bt-cancel">Cancel</button></div><p class="message" id="bt-form-message" aria-live="polite"></p></form>`;
+ guideEntry($('bt-form'),'business_tool',record,def.label);
  host.scrollIntoView({behavior:'smooth',block:'nearest'});$('bt-cancel').onclick=()=>host.innerHTML='';
  $('bt-form').addEventListener('submit',async e=>{
-  e.preventDefault();if(!canEdit())return;
+  e.preventDefault();if(!canEdit()||e.currentTarget.querySelector('[type=submit]')?.disabled)return;
   const data={recordType:'business_tool',toolKey:key};for(const [name] of def.fields)data[name]=new FormData(e.currentTarget).get(name)?.toString().trim()||'';
   const message=$('bt-form-message');
   if(!data.title){message.textContent='Please enter a name or title.';return}
@@ -1680,9 +1771,12 @@ function showBusinessToolForm(key,record,preset={}){
   }
   if(key==='risk'&&Boolean(data.likelihood)!==Boolean(data.impact)){message.textContent='Enter both likelihood and impact to calculate a risk score.';return}
   const payload={organization_id:state.organization.id,business_id:state.business.id,kind:'task',data,updated_at:new Date().toISOString()};
-  const saveButton=e.currentTarget.querySelector('[type="submit"]');if(saveButton)saveButton.disabled=true;
-  try{let result;if(record)result=await state.supabase.from('records').update(payload).eq('id',record.id).eq('organization_id',state.organization.id).eq('business_id',state.business.id).select('id').single();else result=await state.supabase.from('records').insert(payload);if(result.error)throw result.error;if(record&&!result.data)throw new Error('The record was not updated. Refresh and try again.');await writeAudit(record?'Updated':'Created',def.label,data.title);await loadPageData();renderBusinessTools();toast(record?'Record updated.':'Record saved.')}
-  catch(err){message.textContent=err.message||'Could not save this record.';if(saveButton)saveButton.disabled=false}
+  const saveButton=e.currentTarget.querySelector('[type="submit"]');const idle=saveButton.textContent;saveButton.disabled=true;saveButton.textContent='Saving…';
+  let saved;
+  try{saved=await commitRecord(payload,record)}
+  catch(err){message.textContent=err.message||'Could not save this record.';saveButton.disabled=false;saveButton.textContent=idle;return}
+  try{await finishRecord(saved,record,def.label,'business_tool')}
+  catch(err){console.error(err);toast('Saved. Refresh to see the latest records.')}
  });
 }
 async function deleteBusinessToolRecord(id){if(!canAdmin()||!confirm('Delete this business tool record?'))return;try{const {data,error}=await state.supabase.from('records').delete().eq('id',id).eq('organization_id',state.organization.id).eq('business_id',state.business.id).select('id');if(error)throw error;if(!data?.length)throw new Error('No matching record was deleted. Refresh and check that the record still exists.');await writeAudit('Deleted',BUSINESS_TOOL_DEFS[state.toolTab]?.label||'Business tool',id);await loadPageData();renderBusinessTools();toast('Record deleted.')}catch(err){toast(err.message||'Could not delete this record.')}}
@@ -1925,6 +2019,7 @@ attachSectionReport();
  const menu=document.createElement('div'),results=document.createElement('div');
  menu.className='desk-menu';results.className='desk-menu';results.hidden=true;
  nav.append(menu,results);
+ $('admin-link').onclick=()=>{if(matchMedia('(max-width:760px)').matches&&!app.classList.contains('sidebar-collapsed'))$('sidebar-toggle').click()};
  const icons=[
  'M3 10L12 3l9 7v11H3z M9 21v-8h6v8',
  'M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9',
@@ -2002,12 +2097,15 @@ function navigatePage(page){
 }
 function chapterTitle(group){return group===sections[0]?'Tasks':group.querySelector('summary span').textContent}
 function renderPath(){
+ const admin=state.page==='Settings'&&route[1]==='admin';
+ $('admin-link').hidden=!canAdmin();
+ if(admin)$('admin-link').setAttribute('aria-current','page');else $('admin-link').removeAttribute('aria-current');
  const home=route[0]==='sections',hub=route[0]==='section';
  const active=pageLinks.find(b=>b.dataset.page===state.page);
  const group=hub?sections[Number(route[1])]:active?.closest('.chapter');
  const current=home?-1:!hub&&state.page==='Overview'?0:sections.indexOf(group)+1;
  document.querySelectorAll('#main-nav .desk-menu:first-of-type a').forEach((a,i)=>{
-  if(i===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
+  if(!admin&&i===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');
  });
  const crumbs=[pathLink('Sections','sections')];
  pageLinks.forEach(b=>b.classList.toggle('active',!hub&&!home&&b===active));
@@ -2024,6 +2122,10 @@ function renderPath(){
   return true;
  }
  if(route[0]!==state.page)route=[];
+ if(admin){
+  trail('Admin settings');$('page-title').textContent='Admin settings';
+  renderAdminSettings();return true;
+ }
  if(route[1]==='report'&&registers[state.page]){
   trail('Register report');
   $('page-title').textContent=active.textContent.trim()+' report';
@@ -2062,4 +2164,29 @@ function recordFile(r,config,kind){
  <h3>Record history</h3><dl><dt>Created</dt><dd>${date(r.created_at)}</dd><dt>Last updated</dt><dd>${date(r.updated_at||r.created_at)}</dd><dt>Record ID</dt><dd>${escapeHtml(r.id)}</dd></dl></article>`;
  $('file-edit')?.addEventListener('click',()=>openRecordDialog(kind,r));
  $('file-delete')?.addEventListener('click',()=>deleteRecord(r.id));
+}
+
+function renderAdminSettings(){
+ const host=$('page-content');
+ if(!canAdmin()){host.innerHTML='<div class="file-view">Only owners and administrators can open this page.</div>';return}
+ const contacts=registerRows('customer'),emails=new Map();
+ for(const r of contacts){
+  const email=String(r.data.email||'').trim().toLowerCase();
+  if(!email)continue;
+  if(!emails.has(email))emails.set(email,[]);
+  emails.get(email).push(r);
+ }
+ const duplicates=[...emails.values()].filter(group=>group.length>1).flat();
+ const issues=[
+  ['Contacts sharing an email address','Customers',duplicates],
+  ['No phone or email','Customers',contacts.filter(r=>!r.data.email&&!r.data.phone)],
+  ['Open tasks without deadlines','Projects & Tasks',registerRows('task').filter(r=>isOpenStatus(r.data.status)&&!r.data.due_date&&!r.data.dueDate)],
+  ['Documents without references','Business Management',registerRows('legal').filter(r=>!r.data.reference)]
+ ];
+ host.innerHTML='<article class="file-view admin-page"><h2>'+escapeHtml(state.business.name||'Workspace')+'</h2><p>'+escapeHtml(role())+' · '+(state.mode==='offline'?'This browser only':'Cloud workspace')+'</p>'+
+ '<h3>Record checks</h3><p>Open a record to review it. These checks never change or merge entries.</p>'+
+ issues.map(([title,page,rows])=>'<details><summary>'+title+' ('+rows.length+')</summary>'+(rows.map(r=>pathLink(r.data.name||r.data.title||'Untitled',page,'record',r.id)).join('')||'<p>No issues found.</p>')+'</details>').join('')+
+ '<h3>Access and activity</h3>'+pathLink('Manage staff and roles','Team & Access')+pathLink('Review the audit log','Audit Log')+
+ '<h3>Workspace and recovery</h3>'+pathLink('Workspace type, backups and imports','Settings')+'<button class="button" id="add-page-admin">Add business page</button></article>';
+ $('add-page-admin').onclick=()=>{if(canAdmin())addBusinessPage().catch(showError)};
 }

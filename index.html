@@ -772,6 +772,38 @@ figure:nth-child(3n) .rank i{background:#168173}
 #app-view.app{grid-template-columns:minmax(0,1fr)}
 #app-view .main-area{width:100%;margin:0}
 }
+</style><style>
+#app-view .sidebar .workspace-picker{background:transparent!important;border:0!important;padding:0!important;min-width:0}
+#app-view .sidebar :is(#workspace-name,#user-label,#role-label){color:#dae6e9!important;overflow-wrap:anywhere}
+#app-view #role-label{background:transparent;border:0}
+#app-view .sidebar .brand{min-width:0}
+#app-view #signout-button svg{display:none}
+#app-view #sidebar-toggle{background:transparent!important;border:0!important;color:#d9e8ed!important;font-size:24px!important;width:40px;height:40px;flex:none}
+#app-view #sidebar-toggle:hover{background:#345361!important}
+@media(min-width:761px){
+#app-view{--sidebar-wide:232px;--sidebar-narrow:64px;grid-template-columns:var(--sidebar-wide) minmax(0,1fr)}
+#app-view .sidebar{width:var(--sidebar-wide);box-sizing:border-box;transition:none;height:100dvh;position:sticky;top:0;display:flex;flex-direction:column}
+#app-view.sidebar-collapsed{grid-template-columns:var(--sidebar-narrow) minmax(0,1fr)}
+#app-view.sidebar-collapsed .sidebar{width:var(--sidebar-narrow);padding:12px 0!important;align-items:center;gap:0}
+#app-view.sidebar-collapsed .sidebar :is(.brand,.workspace-picker,.finder,#user-label,#role-label,#signout-button span){display:none!important}
+#app-view.sidebar-collapsed #sidebar-toggle{margin:0 auto 12px}
+#app-view.sidebar-collapsed #main-nav{width:100%;margin:0;overflow-x:hidden;overflow-y:auto}
+#app-view.sidebar-collapsed #main-nav .desk-menu a,#app-view.sidebar-collapsed #signout-button{display:flex!important;align-items:center;justify-content:center;width:40px!important;height:40px!important;min-height:40px;margin:3px auto;padding:0!important;border:0!important;box-shadow:none!important;border-radius:5px!important}
+#app-view.sidebar-collapsed .sidebar-bottom{width:100%;flex:none;margin:8px 0 0;padding:0;border:none}
+#app-view.sidebar-collapsed #signout-button{background:transparent!important;color:#d7e4e7!important}
+#app-view.sidebar-collapsed #signout-button:hover{background:#345361!important}
+#app-view.sidebar-collapsed #signout-button::after{content:none!important}
+#app-view.sidebar-collapsed #signout-button svg{display:block}
+}
+</style><style>
+#admin-link:not([hidden]){display:flex;align-items:center;gap:10px;justify-content:center;flex:none;margin:12px auto;padding:0 14px;height:40px;background:#ffce76;color:#202c32;text-decoration:none;font-weight:700;border-radius:5px}
+#admin-link:hover,#admin-link[aria-current]{background:#ffe1a9;outline:2px solid #b37d26}
+.sidebar-collapsed #admin-link span{display:none}
+.sidebar-collapsed #admin-link:not([hidden]){width:40px;padding:0}
+.admin-page summary,.admin-page a{display:block;cursor:pointer;padding:10px 0}
+.admin-page summary{display:list-item;border-bottom:1px solid var(--line)}
+.admin-page details a{margin-left:20px}
+.admin-page button{margin-top:15px}
 </style></head>
 <body>
   <main id="public-survey" class="public-wrap hidden"></main>
@@ -949,7 +981,7 @@ figure:nth-child(3n) .rank i{background:#168173}
 <button class="nav-item" data-page="Reports & Intelligence">Business reports</button>
 <button class="nav-item" data-page="Audit Log">Audit Log</button>
 <button class="nav-item" data-page="Settings">Settings</button></details></nav>
-      <div class="sidebar-bottom"><div id="user-label" class="tiny muted"></div><div id="role-label" class="role-chip"></div><button id="signout-button" class="button full" type="button">Sign out</button></div>
+      <a hidden id="admin-link" href="#/Settings/admin" aria-label="Admin settings" title="Admin settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2L3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6"/></svg><span>Admin settings</span></a><div class="sidebar-bottom"><div id="user-label" class="tiny muted"></div><div id="role-label" class="role-chip"></div><button id="signout-button" class="button full" type="button" title="Sign out" aria-label="Sign out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6M9 12h12m-5-5 5 5-5 5"/></svg><span>Sign out</span></button></div>
       <footer class="ian-credit" aria-label="Project credit">Ian Li</footer>
     </aside>
     <main class="main-area"><div id="mode-warning" class="mode-warning hidden" role="status"></div><header class="topbar"><div><p class="eyebrow" id="page-eyebrow">WORKSPACE</p><h1 id="page-title">Overview</h1></div><div class="top-actions"><span id="sync-state" class="sync-state">Connecting…</span><button class="button" id="compact-view" type="button">Compact</button><button id="refresh-button" class="button" type="button">Refresh</button></div></header>
@@ -968,7 +1000,7 @@ figure:nth-child(3n) .rank i{background:#168173}
   <dialog id="record-dialog"><form id="record-form" method="dialog"><div class="dialog-head"><h2 id="dialog-title">Add record</h2><button type="button" class="icon-button" id="dialog-close" aria-label="Close">×</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button type="button" class="button" id="dialog-cancel">Cancel</button><button class="button primary" id="dialog-save" type="submit">Save</button></div><p id="dialog-message" class="message"></p></form></dialog>
   <link rel="manifest" href="./manifest.webmanifest">
   <script src="./businessos-config.js"></script>
-  <script src="./businessos-app.js?v=desk-1" defer></script>
+  <script src="./businessos-app.js?v=admin-1" defer></script>
 </body></html>
 
 
