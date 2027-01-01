@@ -1877,19 +1877,7 @@ function businessToolInsight(key,rows){
 
 
 
-function updateSaleExample(){
- const price=Number($('sale-price').value),net=price-550;
- $('sale-total').textContent=moneyFmt(price);
- $('sale-net').textContent=moneyFmt(net);
- $('sale-label').textContent=net<0?'Loss before overhead':'Margin before overhead';
- const example=$('sale-price').closest('.sale-example');
- example.style.setProperty('--margin',net<0?'#b34030':'#078071');
- $('sale-net').style.color='var(--margin)';
- const parts=[480,70,Math.max(0,net)];
- example.querySelectorAll('.due-bar i').forEach((bar,i)=>bar.style.width=100*parts[i]/Math.max(550,price)+'%');
-}
-$('sale-price').addEventListener('input',updateSaleExample);
-updateSaleExample();
+
 
 // Subsection reports use only the records loaded for the current workspace.
 function sectionSource(page){
